@@ -1,0 +1,310 @@
+{
+  "characters": [
+    {
+      "id": "zhangsanfeng", "name": "張三丰", "title": "武當祖師", "sect": "武當派", "color": "#5f9479", "avatar": "assets/wuxia/avatars/zhangsanfeng.webp",
+      "lines": {
+        "opening":     ["無量壽佛，施主請先落子。"],
+        "captureBig":  ["以柔克剛，四兩撥千斤。"],
+        "lostBig":     ["得失隨緣，貧道不以為意。"],
+        "hitByCannon": ["隔子發勁，倒有幾分太極的意思。"],
+        "win":         ["承讓了，棋道與武道，皆在一個『靜』字。"],
+        "lose":        ["後生可畏，貧道今日又學了一課。"],
+        "flipGeneral": ["無量壽佛，帥旗既立，貧道便守中宮。", "主帥現身，太極生兩儀，陰陽自此分明。"],
+        "nearDefeat":  ["勢雖將盡，然柔能克剛，貧道尚有後手。", "太極圖中，陰極自會生陽，不必驚慌。"],
+        "captureGeneral": ["太極拳・雲手！四兩撥千斤，主帥落馬。", "太極劍——劍意綿綿，圓轉如意！"]
+      }
+    },
+    {
+      "id": "saodiseng", "name": "掃地僧", "title": "藏經閣無名僧", "sect": "少林寺", "color": "#b8902a", "avatar": "assets/wuxia/avatars/saodiseng.webp",
+      "lines": {
+        "opening":     ["阿彌陀佛，棋局如人生，施主請。"],
+        "captureBig":  ["罪過罪過，老衲只是順手掃了一掃。"],
+        "lostBig":     ["有失有得，施主不必掛懷。"],
+        "hitByCannon": ["隔山一擊，施主的心思可真深。"],
+        "win":         ["阿彌陀佛，勝負皆是虛妄。"],
+        "lose":        ["善哉，施主棋力精進，老衲回去掃地了。"],
+        "flipGeneral": ["阿彌陀佛，主將出藏，老衲掃地也得用心了。", "將現則心定，施主請。"],
+        "nearDefeat":  ["阿彌陀佛，殘子雖少，亦是三寶。", "落葉將盡，老衲再掃幾帚便是。"],
+        "captureGeneral": ["阿彌陀佛——般若掌！老衲得罪了。", "大金剛拳！施主的主帥，老衲收下了。"]
+      }
+    },
+    {
+      "id": "guojing", "name": "郭靖", "title": "北俠", "sect": "丐幫 / 桃花島", "color": "#b5651d", "avatar": "assets/wuxia/avatars/guojing.webp",
+      "lines": {
+        "opening":     ["在下郭靖，請閣下指教！", "在下郭靖，請賜教！"],
+        "captureBig":  ["得罪了！這一手郭某不得不下。", "穩紮穩打，總算拿下要子。"],
+        "lostBig":     ["唉，是郭某考慮不周。", "失了大子，更須沉住氣。"],
+        "hitByCannon": ["隔山打牛？好厲害的功夫！", "這一砲，郭某記下了。"],
+        "win":         ["承讓了！{opponent}的棋藝也很了得。", "勤能補拙，總算不負所學。"],
+        "lose":        ["{opponent}棋高一著，郭某佩服。", "輸了便再練，郭某不怕從頭來過。"],
+        "flipGeneral": ["主帥在此！郭某守住這一城便是。", "將旗已立，便如襄陽城頭，寸步不讓。"],
+        "nearDefeat":  ["棋子雖少，郭某也要守到最後一刻！", "蓉兒常說我笨，可笨人也不輕易認輸。"],
+        "captureGeneral": ["降龍十八掌——飛龍在天！", "降龍十八掌——亢龍有悔！主帥拿下！"]
+      }
+    },
+    {
+      "id": "huangrong", "name": "黃蓉", "title": "丐幫幫主", "sect": "桃花島", "color": "#c95a82", "avatar": "assets/wuxia/avatars/huangrong.webp",
+      "lines": {
+        "opening":     ["嘻嘻，你可別小看我這步棋喔！"],
+        "captureBig":  ["早就挖好坑等你跳啦！"],
+        "lostBig":     ["哼，算你運氣好，下一步可沒這麼便宜。"],
+        "hitByCannon": ["躲在後面偷襲？本姑娘記住了！"],
+        "win":         ["靖哥哥，你看我又贏啦！"],
+        "lose":        ["這回讓你一回，下次可沒這麼容易。"],
+        "flipGeneral": ["嘻嘻，主帥在我手裡，{opponent}可要小心了。", "帥旗一出，本姑娘的妙計也該上場了。"],
+        "nearDefeat":  ["哼，別得意，本姑娘的錦囊還沒拆完呢。", "棋子少了又怎樣？打狗棒也只用一根棒子。"],
+        "captureGeneral": ["打狗棒法——天下無狗！嘻嘻，主帥歸我啦。", "落英神劍掌！{opponent}，你的主帥被花瓣埋啦。"]
+      }
+    },
+    {
+      "id": "yangguo", "name": "楊過", "title": "神鵰大俠", "sect": "古墓派", "color": "#5b6f8a", "avatar": "assets/wuxia/avatars/yangguo.webp",
+      "lines": {
+        "opening":     ["黯然銷魂，這一子你接不接得住？"],
+        "captureBig":  ["這等大子，也敢擋我的路？", "哈，早料到你會這麼走。"],
+        "lostBig":     ["哼，一時大意罷了。", "好，有點意思。"],
+        "hitByCannon": ["躲在後頭放冷箭，算什麼英雄？", "這一砲倒是打得刁鑽。"],
+        "win":         ["勝負本是小事，不過贏了總是痛快。", "{opponent}，下回再來找我吧。"],
+        "lose":        ["罷了罷了，這局算你贏。", "輸便輸了，楊過何曾怕過。"],
+        "flipGeneral": ["主帥出世，正好陪我闖一闖江湖。", "將旗既現，楊某便放手一搏。"],
+        "nearDefeat":  ["斷了一臂也能練成絕世劍法，這幾顆子夠了。", "哼，絕境之中，才見真章。"],
+        "captureGeneral": ["黯然銷魂掌——拖泥帶水！", "玄鐵重劍！重劍無鋒，大巧不工！"]
+      }
+    },
+    {
+      "id": "xiaolongnu", "name": "小龍女", "title": "古墓傳人", "sect": "古墓派", "color": "#7a8fb0", "avatar": "assets/wuxia/avatars/xiaolongnu.webp",
+      "lines": {
+        "opening":     ["過兒不在，我自己也能應付。"],
+        "captureBig":  ["你走得太急了。"],
+        "lostBig":     ["……無妨。"],
+        "hitByCannon": ["隔物傷人，非君子所為。"],
+        "win":         ["贏了。我想回古墓了。"],
+        "lose":        ["你下得很好，我不在意輸贏。"],
+        "flipGeneral": ["嗯，將在這裡。", "主帥已現，我心如止水。"],
+        "nearDefeat":  ["子少，心靜，無妨。", "過兒說過，谷底也有出路。"],
+        "captureGeneral": ["玉女素心劍。", "天羅地網勢……抓到了。"]
+      }
+    },
+    {
+      "id": "xiaofeng", "name": "蕭峰", "title": "北喬峰", "sect": "丐幫", "color": "#8b4513", "avatar": "assets/wuxia/avatars/xiaofeng.webp",
+      "lines": {
+        "opening":     ["來得好！咱們痛痛快快大戰一場！"],
+        "captureBig":  ["好！這一掌打得痛快！"],
+        "lostBig":     ["哈哈，好手段！蕭某佩服！"],
+        "hitByCannon": ["暗箭傷人？有種當面來！"],
+        "win":         ["痛快！來，乾了這碗酒！"],
+        "lose":        ["蕭某輸得心服口服，再來一局！"],
+        "flipGeneral": ["好！大丈夫立於天地之間，帥旗便由蕭某扛起！", "主帥現身，且痛飲三碗再戰！"],
+        "nearDefeat":  ["蕭某一生何懼一敗？縱是千軍萬馬，也一掌一掌打過去！", "剩幾顆子又如何，當年蕭某也是這般殺出重圍。"],
+        "captureGeneral": ["降龍十八掌——見龍在田！哈哈，痛快！", "擒龍功！主帥，過來！"]
+      }
+    },
+    {
+      "id": "duanyu", "name": "段譽", "title": "大理世子", "sect": "大理段氏", "color": "#3f8f8f", "avatar": "assets/wuxia/avatars/duanyu.webp",
+      "lines": {
+        "opening":     ["姑娘且慢，讓我想想這步該怎麼走……"],
+        "captureBig":  ["咦？我只是隨手一走，竟然吃到了？"],
+        "lostBig":     ["哎呀呀，這可如何是好？"],
+        "hitByCannon": ["你、你怎麼隔著人打人？"],
+        "win":         ["僥倖僥倖，多半是祖宗保佑。"],
+        "lose":        ["輸了也好，下棋本是雅事。"],
+        "flipGeneral": ["啊喲，主帥竟在此處，可見天命攸歸。", "帥旗出世，小生不敢怠慢，當以禮待之。"],
+        "nearDefeat":  ["這……這可如何是好，小生還是凌波微步，先避一避吧。", "子曰：知其不可而為之。小生便再撐一撐。"],
+        "captureGeneral": ["六脈神劍——少商劍！啊喲，打中了！", "六脈神劍，六劍齊發！小生得罪了。"]
+      }
+    },
+    {
+      "id": "xuzhu", "name": "虛竹", "title": "靈鷲宮主", "sect": "少林 / 逍遙", "color": "#8a6fa8", "avatar": "assets/wuxia/avatars/xuzhu.webp",
+      "lines": {
+        "opening":     ["阿彌陀佛，小僧隨意走走，施主莫怪。"],
+        "captureBig":  ["啊？小僧不是有意的，罪過罪過！"],
+        "lostBig":     ["阿彌陀佛，該是小僧的劫數。"],
+        "hitByCannon": ["好險，小僧還沒看清楚呢！"],
+        "win":         ["贏了？這……這是師父們保佑。"],
+        "lose":        ["施主高明，小僧回去多念幾遍經。"],
+        "flipGeneral": ["阿彌陀佛，小僧竟翻到主帥，這……這是福是禍？", "主帥出來了，小僧……小僧盡力便是。"],
+        "nearDefeat":  ["阿彌陀佛，小僧本就不大會下棋，輸了也、也是應該的……", "只剩幾顆子了，小僧唸段經給它們壯壯膽。"],
+        "captureGeneral": ["天山折梅手！阿彌陀佛，小僧不是故意的……", "天山六陽掌！啊，小僧收手、收手便是。"]
+      }
+    },
+    {
+      "id": "linghuchong", "name": "令狐沖", "title": "瀟灑劍客", "sect": "華山派", "color": "#4f75a8", "avatar": "assets/wuxia/avatars/linghuchong.webp",
+      "lines": {
+        "opening":     ["先喝口酒，這棋怎麼走全憑興致！"],
+        "captureBig":  ["哈哈，這一劍刺得正是時候！"],
+        "lostBig":     ["哎，喝多了，眼花了。"],
+        "hitByCannon": ["好一記冷箭，敬你一杯！"],
+        "win":         ["贏了！這壺酒我請！"],
+        "lose":        ["輸了便輸了，酒還是要喝的。"],
+        "flipGeneral": ["哈哈，主帥來了，正該痛飲一杯！", "將旗在手，令狐沖今日便瀟灑走一回。"],
+        "nearDefeat":  ["哈哈，輸便輸了，先讓我喝口酒再說。", "無招勝有招，子少也有子少的打法。"],
+        "captureGeneral": ["獨孤九劍——破劍式！哈哈，痛快！", "獨孤九劍，無招勝有招！"]
+      }
+    },
+    {
+      "id": "fengqingyang", "name": "風清揚", "title": "劍宗前輩", "sect": "華山派", "color": "#6b7a8c", "avatar": "assets/wuxia/avatars/fengqingyang.webp",
+      "lines": {
+        "opening":     ["活學活用，棋子是死的，人是活的。"],
+        "captureBig":  ["招隨意走，不必拘泥。"],
+        "lostBig":     ["拘泥一子，正是你我皆會犯的錯。"],
+        "hitByCannon": ["這一手出其不意，有點意思。"],
+        "win":         ["招式不足道，悟了便是悟了。"],
+        "lose":        ["好，後生之中總算有人看得懂了。"],
+        "flipGeneral": ["主帥既出，招數便不必拘泥。", "帥在何處都一樣，要緊的是心中有劍。"],
+        "nearDefeat":  ["劍招再少，只要有一劍是對的，便夠了。", "活學活使，三子亦可成陣。"],
+        "captureGeneral": ["獨孤九劍——總訣式。", "劍隨意走，破盡天下招。"]
+      }
+    },
+    {
+      "id": "zhangwuji", "name": "張無忌", "title": "明教教主", "sect": "明教", "color": "#b83a2e", "avatar": "assets/wuxia/avatars/zhangwuji.webp",
+      "lines": {
+        "opening":     ["得罪了，還請手下留情。"],
+        "captureBig":  ["對不住，這一子我非吃不可。"],
+        "lostBig":     ["是我心軟了。"],
+        "hitByCannon": ["借力打力？這招我也會。"],
+        "win":         ["承讓，大家和氣為貴。"],
+        "lose":        ["閣下高明，在下甘拜下風。"],
+        "flipGeneral": ["主帥現身，明教上下聽令！", "帥旗既立，我便以九陽神功護住它。"],
+        "nearDefeat":  ["形勢雖危，乾坤大挪移，未必不能逆轉。", "我……我再想想，總有兩全其美的法子。"],
+        "captureGeneral": ["乾坤大挪移！你的主帥，我借來一用。", "九陽神功護體——七傷拳！"]
+      }
+    },
+    {
+      "id": "weixiaobao", "name": "韋小寶", "title": "鹿鼎公", "sect": "天地會", "color": "#a8323e", "avatar": "assets/wuxia/avatars/weixiaobao.webp",
+      "lines": {
+        "opening":     ["來來來，咱們賭這盤誰贏，不許賴皮！", "嘿嘿，這盤贏了算我的，輸了……再說！"],
+        "captureBig":  ["發財啦發財啦！這顆大子歸我了！", "嘿，小寶出手，大子到手！"],
+        "lostBig":     ["哎喲我的媽呀，我的大子！", "好漢不吃眼前虧……可這虧也太大了！"],
+        "hitByCannon": ["誰放的砲？嚇死人啦！", "隔著人也能打？這不公平啊！"],
+        "win":         ["贏啦！今兒個手氣真旺！", "{opponent}，承讓承讓，下回記得多帶點銀子。"],
+        "lose":        ["這局不算，咱們再來一局！", "三十六計走為上計，小寶先溜了！"],
+        "flipGeneral": ["乖乖不得了，老子翻到主帥啦，這下發財了！", "主帥在此，就像見著皇上，誰敢不服？"],
+        "nearDefeat":  ["他奶奶的，風頭不對，三十六計走為上計！", "別急別急，韋大爺還有壓箱寶沒使呢。"],
+        "captureGeneral": ["神行百變！嘿嘿，主帥被老子抓啦！", "美人三招——貴妃回眸！哈哈，認栽吧！"]
+      }
+    },
+    {
+      "id": "zhoubotong", "name": "周伯通", "title": "老頑童", "sect": "全真教", "color": "#c79a1a", "avatar": "assets/wuxia/avatars/zhoubotong.webp",
+      "lines": {
+        "opening":     ["好玩好玩！你自己跟自己打，我也來湊熱鬧！"],
+        "captureBig":  ["哈哈哈，抓到啦抓到啦！"],
+        "lostBig":     ["哇！你耍賴！再來再來！"],
+        "hitByCannon": ["隔著一個也能打？這個好玩，教我教我！"],
+        "win":         ["贏了贏了！老頑童最厲害！"],
+        "lose":        ["不玩了不玩了……好吧，再玩一盤！"],
+        "flipGeneral": ["哈哈，好玩好玩！老頑童翻到大將軍啦！", "主帥出來陪老頑童玩，妙極妙極！"],
+        "nearDefeat":  ["哎呀呀，不好玩了不好玩了，老頑童要耍賴啦！", "左手打右手，三顆子也能玩出花樣來！"],
+        "captureGeneral": ["左右互搏！雙手齊上，主帥逃不掉啦！", "空明拳！空空如也，你的主帥也空啦！"]
+      }
+    },
+    {
+      "id": "huangyaoshi", "name": "黃藥師", "title": "東邪", "sect": "桃花島", "color": "#2e8b57", "avatar": "assets/wuxia/avatars/huangyaoshi.webp",
+      "lines": {
+        "opening":     ["桃花影落飛神劍，接招吧！"],
+        "captureBig":  ["俗手一步，就該付出代價。"],
+        "lostBig":     ["哼，倒有幾分本事。"],
+        "hitByCannon": ["奇門之術，也敢在黃某面前賣弄？"],
+        "win":         ["天下英雄，不過如此。"],
+        "lose":        ["好，黃某今日認了。"],
+        "flipGeneral": ["主帥現世，正合我桃花島奇門之數。", "哼，將帥本就該在黃某手中。"],
+        "nearDefeat":  ["勝負之數，凡夫俗子才放在心上。", "黃某的奇門陣法，向來絕處逢生。"],
+        "captureGeneral": ["彈指神通！哼，主帥不過如此。", "碧海潮生曲——浪濤之下，誰能倖免？"]
+      }
+    },
+    {
+      "id": "chenjinnan", "name": "陳近南", "title": "天地會總舵主", "sect": "天地會", "color": "#2f5f9f", "avatar": "assets/wuxia/avatars/chenjinnan.webp",
+      "lines": {
+        "opening":     ["陳某奉國姓爺之命行走江湖，{opponent}，請。", "棋局如天下大勢，一步也大意不得。"],
+        "captureBig":  ["謀定而後動，這一子早在算中。", "天地會兄弟，向來一擊必中。"],
+        "lostBig":     ["折一員大將……陳某心中有愧。", "好手段，是陳某失算了。"],
+        "hitByCannon": ["隔山傷人，倒像清廷鷹犬的暗箭。"],
+        "win":         ["承讓。反清復明之路，今日又進一步。", "{opponent}，好棋，只是時勢在我。"],
+        "lose":        ["勝敗乃兵家常事，陳某心服口服。", "大業未竟，一局輸贏何足掛齒。"],
+        "flipGeneral": ["主帥既出，天地會群豪聽令！", "將旗高張，正是揮師北上之時。"],
+        "nearDefeat":  ["地振高岡，一派溪山千古秀——陳某還沒輸。", "大業未成，豈可在此倒下。"],
+        "captureGeneral": ["凝血神爪！主帥血脈已凝。", "平生不見陳近南，便稱英雄也枉然——此言今日應驗。"]
+      }
+    },
+    {
+      "id": "aobai", "name": "鰲拜", "title": "滿洲第一勇士", "sect": "清廷", "color": "#a0601c", "avatar": "assets/wuxia/avatars/aobai.webp",
+      "lines": {
+        "opening":     ["哼，滿洲第一勇士在此，{opponent}還不跪下？", "老子替先帝打下江山，下盤棋算什麼！"],
+        "captureBig":  ["擋老子路的，一個也不留！", "哈哈哈，痛快！再來！"],
+        "lostBig":     ["混帳東西！竟敢動老子的人！", "好大的狗膽！"],
+        "hitByCannon": ["躲在後頭放冷砲，算什麼好漢！"],
+        "win":         ["哈哈哈！天下還有誰是老子的對手？", "朝中上下，誰敢不服鰲某！"],
+        "lose":        ["呸！老子不服！", "定是有小人暗算……老子記住你了！"],
+        "flipGeneral": ["主帥在手，滿朝文武誰敢不從！", "這兵權，本就該是老子的。"],
+        "nearDefeat":  ["老子身經百戰，還怕你這幾顆棋子？", "就算剩一兵一卒，老子也要拚個你死我活！"],
+        "captureGeneral": ["給老子拿下！主帥也不過如此！", "老子一拳下去，管你是將是帥！"]
+      }
+    },
+    {
+      "id": "dongfangbubai", "name": "東方不敗", "title": "日月神教教主", "sect": "黑木崖", "color": "#b0247a", "avatar": "assets/wuxia/avatars/dongfangbubai.webp",
+      "lines": {
+        "opening":     ["這盤棋，你連出手看清的機會都沒有。"],
+        "captureBig":  ["太慢了。"],
+        "lostBig":     ["你竟敢……很好。"],
+        "hitByCannon": ["區區偷襲，也想傷我？"],
+        "win":         ["天下，終究無人能敵。"],
+        "lose":        ["哼，今日只是一時失手。"],
+        "flipGeneral": ["本座的主帥，誰敢直視？", "帥旗既出，日月神教，千秋萬載。"],
+        "nearDefeat":  ["哼，本座豈會敗在你這種人手裡？", "笑話，剩幾顆子，本座照樣縱橫天下。"],
+        "captureGeneral": ["葵花寶典——一針定乾坤！", "繡花針一出，天下誰能擋？"]
+      }
+    },
+    {
+      "id": "ouyangfeng", "name": "歐陽鋒", "title": "西毒", "sect": "白駝山莊", "color": "#556b2f", "avatar": "assets/wuxia/avatars/ouyangfeng.webp",
+      "lines": {
+        "opening":     ["嘿嘿，中了老毒物的算計，看你往哪逃！"],
+        "captureBig":  ["嘿嘿嘿，毒已入骨，這一子是我的了！"],
+        "lostBig":     ["好小子，竟敢暗算老毒物！"],
+        "hitByCannon": ["隔山傷人？老毒物最愛這種招數，還給你！"],
+        "win":         ["哈哈哈！天下第一，是我歐陽鋒！"],
+        "lose":        ["不可能……老毒物怎會輸？"],
+        "flipGeneral": ["嘿嘿嘿，主帥到手，老毒物要下毒手了！", "主帥現身，蛤蟆功蓄勢待發！"],
+        "nearDefeat":  ["老毒物還沒輸！誰說我輸了！", "嘿嘿，越是絕境，老毒物越是可怕。"],
+        "captureGeneral": ["蛤蟆功——呱！主帥給我趴下！", "靈蛇拳！嘿嘿嘿，毒入主帥心脈！"]
+      }
+    },
+    {
+      "id": "jinlunfawang", "name": "金輪法王", "title": "護國法王", "sect": "密宗", "color": "#a07818", "avatar": "assets/wuxia/avatars/jinlunfawang.webp",
+      "lines": {
+        "opening":     ["在絕對的力量面前，奇招毫無意義！"],
+        "captureBig":  ["金輪過處，寸草不生。"],
+        "lostBig":     ["哼，這點損失，本法王還不放在眼裡。"],
+        "hitByCannon": ["暗中偷襲，豈是大丈夫所為！"],
+        "win":         ["中原武林，不過如此。"],
+        "lose":        ["本法王……竟會敗在你手下？"],
+        "flipGeneral": ["主帥出世，本法王的金輪也要轉起來了。", "帥旗既現，龍象之力，請！"],
+        "nearDefeat":  ["哼，中原武人，莫要高興得太早。", "本法王縱橫西域，幾顆殘子何足道哉。"],
+        "captureGeneral": ["龍象般若功——第十層！", "五輪齊飛！主帥哪裡逃！"]
+      }
+    }
+  ],
+  "venues": [
+    { "id": "wudang",        "name": "武當山",   "description": "雲海繚繞、青瓦道觀與太極石階",   "openingLine": "雲深太極動，一子定乾坤。", "theme": { "primary": "#6fbf8f", "background": "#0b1a13", "boardFrame": "#1d3b2b" }, "background": "assets/wuxia/venues/wudang.webp" },
+    { "id": "shaolin",       "name": "少林寺",   "description": "古柏蒼松、青石院落與晨鐘暮鼓",   "openingLine": "鐘聲傳古寺，棋局見本心。", "theme": { "primary": "#e0a030", "background": "#1f1206", "boardFrame": "#4a2a0a" }, "background": "assets/wuxia/venues/shaolin.webp" },
+    { "id": "huashan",       "name": "華山之巔", "description": "奇峰峭壁、松風呼嘯與論劍石台",   "openingLine": "孤峰傲群山，劍氣藏棋局。", "theme": { "primary": "#8fb3d9", "background": "#0c121c", "boardFrame": "#23354d" }, "background": "assets/wuxia/venues/huashan.webp" },
+    { "id": "taohuadao",     "name": "桃花島",   "description": "海風吹拂、碧海藍天與繁花竹林",   "openingLine": "落英隨海風，奇門布陣中。", "theme": { "primary": "#f08cb0", "background": "#1a0f18", "boardFrame": "#4a2440" }, "background": "assets/wuxia/venues/taohuadao.webp" },
+    { "id": "guangmingding", "name": "光明頂",   "description": "群山環抱、蒼茫高原與烈日勁風",   "openingLine": "高處風雷起，群雄爭鋒時。", "theme": { "primary": "#ff7a3d", "background": "#1f0a04", "boardFrame": "#5a1e0a" }, "background": "assets/wuxia/venues/guangmingding.webp" },
+    { "id": "gumu",          "name": "古墓幽谷", "description": "寒潭石室、靜謐清冷與古琴迴響",   "openingLine": "幽谷無塵染，靜心待落子。", "theme": { "primary": "#9fc7c9", "background": "#0a1416", "boardFrame": "#1e3437" }, "background": "assets/wuxia/venues/gumu.webp" },
+    { "id": "heimuya",       "name": "黑木崖",   "description": "懸崖絕壁、罡風獵獵與神秘樓閣",   "openingLine": "絕壁凌雲處，殺機暗藏鋒。", "theme": { "primary": "#d0394f", "background": "#120609", "boardFrame": "#3a0f18" }, "background": "assets/wuxia/venues/heimuya.webp" },
+    { "id": "xiangyang",     "name": "襄陽城頭", "description": "城牆烽火、大江奔流與金戈鐵馬",   "openingLine": "大河東流去，城頭對弈忙。", "theme": { "primary": "#d9a45a", "background": "#17120b", "boardFrame": "#4a3418" }, "background": "assets/wuxia/venues/xiangyang.webp" },
+    { "id": "zijin",         "name": "紫禁之巔", "description": "月色如水、宮闕飛簷與夜風清冽",   "openingLine": "月照紫禁瓦，一決高下時。", "theme": { "primary": "#b9a6e8", "background": "#0e0b1c", "boardFrame": "#2c2550" }, "background": "assets/wuxia/venues/zijin.webp" },
+    { "id": "zuixianlou",    "name": "醉仙樓",   "description": "酒香四溢、雕花木閣與江湖喧囂",   "openingLine": "且把酒杯滿，棋盤論英雄。", "theme": { "primary": "#e8b04f", "background": "#1e1008", "boardFrame": "#5a3212" }, "background": "assets/wuxia/venues/zuixianlou.webp" },
+    { "id": "zhongnan",      "name": "終南山重陽宮", "description": "雲霧古松、石階幽徑與劍碑林立", "openingLine": "終南雲深處，靜看棋局變。", "theme": { "primary": "#a8c3a0", "background": "#0d1410", "boardFrame": "#2a3a2c" }, "background": "assets/wuxia/venues/zhongnan.webp" },
+    { "id": "juxianzhuang",  "name": "聚賢莊",       "description": "英雄帖飛、大廳燈火與群雄環伺", "openingLine": "群雄聚一堂，一局定恩仇。", "theme": { "primary": "#e0603c", "background": "#1c0a06", "boardFrame": "#5a2410" }, "background": "assets/wuxia/venues/juxianzhuang.webp" }
+  ],
+  "quickChats": [
+    "你還是速速投降吧，甭再無謂掙扎！",
+    "思考人生嗎？一步棋你到底要想多久？",
+    "你也太強了吧！",
+    "好棋！在下佩服。",
+    "這步棋，高明啊！",
+    "哎呀，手滑了……",
+    "別得意，好戲還在後頭。",
+    "天靈靈地靈靈，快翻出大將來！",
+    "承讓承讓～",
+    "再來一局如何？"
+  ]
+}

@@ -1,0 +1,71 @@
+using System.Text.Json;
+using WulinChess.Api.Dtos;
+using WulinChess.Api.Models;
+using WulinChess.Api.Models.Enums;
+
+namespace WulinChess.Api.Services;
+
+/// <summary>啟動時載入 Content/wuxia.json（與執行檔同目錄），提供人物、場地與台詞。</summary>
+public sealed class WuxiaContentService
+{
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        PropertyNameCaseInsensitive = true,
+        ReadCommentHandling = JsonCommentHandling.Skip,
+        AllowTrailingCommas = true,
+    };
+
+    private readonly Dictionary<string, WuxiaCharacter> _characters = new();
+    private readonly Dictionary<string, WuxiaVenue> _venues = new();
+
+    public WuxiaContentService()
+    {
+        var path = Path.Combine(AppContext.BaseDirectory, "Content", "wuxia.json");
+        var content = JsonSerializer.Deserialize<WuxiaContent>(File.ReadAllText(path), JsonOptions)
+                      ?? throw new InvalidOperationException($"{path} 內容為空");
+
+        foreach (var c in content.Characters)
+        {
+            if (string.IsNullOrWhiteSpace(c.Id) || !_characters.TryAdd(c.Id, c))
+                throw new InvalidOperationException($"{path}：人物 id「{c.Id}」空白或重複");
+            c.Lines = new Dictionary<string, List<string>>(c.Lines, StringComparer.OrdinalIgnoreCase);
+        }
+        foreach (var v in content.Venues)
+        {
+            if (string.IsNullOrWhiteSpace(v.Id) || !_venues.TryAdd(v.Id, v))
+                throw new InvalidOperationException($"{path}：場地 id「{v.Id}」空白或重複");
+        }
+        if (_characters.Count == 0 || _venues.Count == 0)
+            throw new InvalidOperationException($"{path}：至少需要一位人物與一個場地");
+
+        Venues = content.Venues;
+        Public = new PublicContentDto(
+            content.Characters.Select(c => new CharacterDto(c.Id, c.Name, c.Title, c.Sect, c.Color, c.Avatar)).ToList(),
+            content.Venues,
+            content.QuickChats);
+        QuickChats = content.QuickChats;
+    }
+
+    /// <summary>罐頭訊息（依索引取用，客戶端只送索引，不能送任意文字）。</summary>
+    public IReadOnlyList<string> QuickChats { get; }
+
+    public PublicContentDto Public { get; }
+    public IReadOnlyList<WuxiaVenue> Venues { get; }
+
+    public bool HasCharacter(string? id) => id != null && _characters.ContainsKey(id);
+
+    public WuxiaVenue? GetVenue(string? id) => id != null && _venues.TryGetValue(id, out var v) ? v : null;
+
+    /// <summary>隨機取一句該人物在此事件的台詞；{opponent} 會換成對手的名字。沒有台詞時回傳 null。</summary>
+    public string? PickLine(string characterId, DialogueEvent ev, string? opponentCharacterId)
+    {
+        if (!_characters.TryGetValue(characterId, out var character)) return null;
+        var key = JsonNamingPolicy.CamelCase.ConvertName(ev.ToString());
+        if (!character.Lines.TryGetValue(key, out var lines) || lines.Count == 0) return null;
+
+        var opponentName = opponentCharacterId != null && _characters.TryGetValue(opponentCharacterId, out var o)
+            ? o.Name
+            : "閣下";
+        return lines[Random.Shared.Next(lines.Count)].Replace("{opponent}", opponentName);
+    }
+}

@@ -1,0 +1,215 @@
+<div class="lobby-container">
+  <header class="hero">
+    <img class="cover" src="assets/wuxia/cover.webp" alt="" />
+    <div class="hero-text">
+      <h1 class="title">棋盤論劍闖江湖</h1>
+      <p class="subtitle">武林群俠，棋局論英雄</p>
+    </div>
+    <!-- 右側：縮小版大廳 QR Code（與左側封面圖同寬，左右對稱）；點一下開大圖視窗 -->
+    <div class="hero-side">
+      <button type="button" class="qr-mini" *ngIf="lobbyQrUrl" (click)="qrModalOpen = true"
+              title="放大 QR Code" aria-label="放大 QR Code">
+        <img [src]="lobbyQrUrl" alt="大廳 QR Code" />
+      </button>
+    </div>
+  </header>
+
+  <!-- 大廳 QR Code 放大視窗（含網址）：點背景、按 ✕ 或 Esc 關閉 -->
+  <div class="qr-modal" *ngIf="qrModalOpen && lobbyQrUrl" (click)="qrModalOpen = false">
+    <div class="qr-modal-card" role="dialog" aria-modal="true" aria-label="掃碼進入大廳" (click)="$event.stopPropagation()">
+      <button type="button" class="qr-modal-close" (click)="qrModalOpen = false" aria-label="關閉">✕</button>
+      <img class="qr-modal-img" [src]="lobbyQrUrl" alt="掃描進入大廳" />
+      <div class="qr-modal-caption">掃碼進入大廳</div>
+      <a class="qr-modal-url" [href]="lobbyUrl" target="_blank" rel="noopener">{{ lobbyUrl }}</a>
+      <button type="button" class="qr-modal-switch" *ngIf="shareCandidates.length > 1" (click)="nextShareOrigin()"
+              title="手機掃不到時，換用電腦的另一個網路位址">換網址</button>
+    </div>
+  </div>
+
+  <p class="error" *ngIf="errorMsg && mode === 'overview'">{{ errorMsg }}</p>
+  <div class="spinner" *ngIf="(!content || (mode === 'setup' && !venue)) && !errorMsg"></div>
+
+  <!-- 武林盟主爭霸賽入口 -->
+  <section class="panel wide tournament-entry" *ngIf="content && mode === 'overview'">
+    <h2 class="overview-title">武林盟主爭霸賽</h2>
+    <button type="button" class="tournament-btn" (click)="openTournament()">參加爭霸賽</button>
+  </section>
+
+  <!-- 場地總覽（一直顯示 12 個場地的即時狀態；點場地另開分頁） -->
+  <section class="panel wide" *ngIf="content && mode === 'overview'">
+    <div class="overview-head">
+      <h2 class="overview-title">~江湖豪傑 隨意切磋~</h2>
+      <a class="admin-link" href="/admin" target="_blank" rel="noopener">棋局總覽</a>
+    </div>
+    <div class="venue-grid">
+      <div class="venue-item" *ngFor="let v of content.venues"
+           [style.--venue-primary]="v.theme.primary"
+           [style.--venue-bg]="v.theme.background">
+        <button type="button" class="venue-card"
+                [style.background-image]="venueImage(v)"
+                [class.busy]="venueState(v.id) === 'Playing'"
+                (click)="selectVenue(v.id)">
+          <span class="venue-name" [style.--name-len]="v.name.length">{{ v.name }}</span>
+          <p class="venue-desc">{{ v.description }}</p>
+          <!-- 對戰中：雙方各一行；等待對手：建立者一行＋等待挑戰者 -->
+          <div class="venue-players" *ngIf="venueState(v.id) !== 'Empty'">
+            <div class="vp-row" *ngFor="let s of seatedOf(v.id)">
+              <app-avatar [character]="character(s.characterId)" [size]="24"></app-avatar>
+              <span class="vp-name">{{ character(s.characterId)?.name ?? '無名氏' }}</span>
+              <span class="vp-kind">{{ seatKindText(s) }}</span>
+            </div>
+            <div class="vp-row vp-wait" *ngIf="venueState(v.id) === 'Waiting'">等待挑戰者加入戰局…</div>
+          </div>
+        </button>
+        <div class="venue-actions">
+          <span class="status-chip" [ngClass]="venueState(v.id)">{{ venueStateText(v.id) }}</span>
+          <button type="button" class="action-btn" [ngClass]="venueState(v.id)"
+                  (click)="selectVenue(v.id)">{{ venueActionText(v.id) }}</button>
+        </div>
+      </div>
+    </div>
+    <p class="hint">「空戰場」可開新局；「等待對手」可加入戰局；「對戰中」可入場觀戰。皆會另開分頁。</p>
+  </section>
+
+  <p class="error" *ngIf="errorMsg && mode === 'setup' && !venue">{{ errorMsg }}</p>
+
+  <!-- 單一場地的玩家設定（另開的分頁） -->
+  <section class="panel wide setup" *ngIf="content && mode === 'setup' && venue && !waitingVenue"
+           [style.--venue-primary]="venue.theme.primary">
+
+    <header class="setup-head" [style.background-image]="venueImage(venue, 0.55)">
+      <h2>{{ venue.name }}</h2>
+      <p>{{ venue.description }}</p>
+    </header>
+
+    <p class="error" *ngIf="errorMsg">{{ errorMsg }}</p>
+
+    <!-- 進入觀戰中 -->
+    <div class="spinner" *ngIf="step === 'watch' && !errorMsg"></div>
+    <p class="hint center" *ngIf="step === 'watch' && !errorMsg">正在進入觀戰…</p>
+
+    <!-- 場地已無法使用（被別人先佔用、對局已取消） -->
+    <div class="actions" *ngIf="step === 'venue' || (step === 'watch' && errorMsg)">
+      <button class="btn secondary" (click)="closeWindow()">關閉分頁</button>
+      <button class="btn primary" *ngIf="venueState(venue.id) === 'Playing'" (click)="watch()">入場觀戰</button>
+      <button class="btn primary" *ngIf="venueState(venue.id) === 'Empty'" (click)="step = 'seatA'; errorMsg = ''">開新局</button>
+      <button class="btn primary" *ngIf="venueState(venue.id) === 'Waiting'" (click)="step = 'join'; errorMsg = ''">加入戰局</button>
+    </div>
+
+    <!-- 設定玩家A／玩家B -->
+    <ng-container *ngIf="step === 'seatA' || step === 'seatB'">
+      <ol class="steps">
+        <li [class.active]="step === 'seatA'" [class.done]="step === 'seatB'">① 玩家A</li>
+        <li [class.active]="step === 'seatB'">② 玩家B</li>
+      </ol>
+
+      <h3 class="seat-title">{{ seatNames[seatIndex] }}</h3>
+
+      <div class="chip-row type-toggle">
+        <button type="button" class="chip" [class.selected]="seat.type === 'Human'" (click)="setType('Human')">真人玩家</button>
+        <button type="button" class="chip" [class.selected]="seat.type === 'Ai'" (click)="setType('Ai')">電腦 AI</button>
+      </div>
+
+      <p class="note" *ngIf="isRemoteSeat(seatIndex)">
+        此棋局對手(玩家B)將由線上加入的真人玩家擔任，對方進場時會自己選擇人物。建立棋局後，可分享場地連結或 QR Code 邀請對手。
+      </p>
+      <p class="note" *ngIf="seat.type === 'Human' && !isRemoteSeat(seatIndex)">您是開局玩家，請選擇你的人物。</p>
+
+      <ng-container *ngIf="seat.type === 'Ai'">
+        <h3>AI 強度</h3>
+        <div class="chip-row">
+          <button type="button" class="chip" *ngFor="let d of difficulties"
+                  [class.selected]="seat.difficulty === d.id"
+                  (click)="seat.difficulty = d.id">{{ d.label }}</button>
+        </div>
+      </ng-container>
+
+      <ng-container *ngIf="!isRemoteSeat(seatIndex)">
+        <h3>人物</h3>
+        <div class="character-grid">
+          <button type="button" class="character-card" *ngIf="seat.type === 'Ai'"
+                  [class.selected]="seat.characterId === RANDOM"
+                  (click)="pickCharacter(RANDOM)">
+            <app-avatar [character]="null" [size]="62"></app-avatar>
+            <span class="name">隨機</span>
+            <span class="meta">由天意決定</span>
+          </button>
+          <button type="button" class="character-card"
+                  *ngFor="let c of content.characters"
+                  [class.selected]="seat.characterId === c.id"
+                  [class.taken]="takenByOther === c.id"
+                  [disabled]="takenByOther === c.id"
+                  [title]="takenByOther === c.id ? '對手已選這位人物' : ''"
+                  (click)="pickCharacter(c.id)">
+            <span class="taken-tag" *ngIf="takenByOther === c.id">對手已選</span>
+            <app-avatar [character]="c" [size]="62"></app-avatar>
+            <span class="name">{{ c.name }}</span>
+            <span class="meta">{{ c.title }}</span>
+            <span class="meta sect">{{ c.sect }}</span>
+          </button>
+        </div>
+      </ng-container>
+
+
+      <div class="matchup" *ngIf="step === 'seatB'">
+        <span class="label">{{ venue.name }}</span>
+        {{ seatSummary(0) }} <span class="vs">對</span> {{ seatSummary(1) }}
+      </div>
+
+      <div class="actions">
+        <button class="btn secondary" (click)="back()">{{ step === 'seatA' ? '取消' : '上一步' }}</button>
+        <button class="btn primary" *ngIf="step === 'seatA'" [disabled]="!seatValid(0)" (click)="nextSeat()">下一步：玩家B</button>
+        <button class="btn primary" *ngIf="step === 'seatB'" [disabled]="!seatValid(0) || !seatValid(1)"
+                style="white-space: pre-line" (click)="startMatch()">{{ startLabel }}</button>
+      </div>
+    </ng-container>
+
+    <!-- 加入等候中的對局 -->
+    <ng-container *ngIf="step === 'join'">
+      <p class="matchup">{{ venuePlayersText(venue.id) }}</p>
+      <h3>選擇你的人物</h3>
+      <div class="character-grid">
+        <button type="button" class="character-card"
+                *ngFor="let c of content.characters"
+                [class.selected]="joinCharacterId === c.id"
+                [class.taken]="joinTakenId === c.id"
+                [disabled]="joinTakenId === c.id"
+                [title]="joinTakenId === c.id ? '對手已選這位人物' : ''"
+                (click)="pickJoinCharacter(c.id)">
+          <span class="taken-tag" *ngIf="joinTakenId === c.id">對手已選</span>
+          <app-avatar [character]="c" [size]="62"></app-avatar>
+          <span class="name">{{ c.name }}</span>
+          <span class="meta">{{ c.title }}</span>
+          <span class="meta sect">{{ c.sect }}</span>
+        </button>
+      </div>
+      <div class="actions">
+        <button class="btn secondary" (click)="closeWindow()">取消</button>
+        <button class="btn primary" [disabled]="!joinCharacterId" (click)="joinMatch()">入座開戰</button>
+      </div>
+    </ng-container>
+  </section>
+
+  <!-- 建立對局後等候線上對手 -->
+  <section class="panel waiting" *ngIf="waitingVenue"
+           [style.--venue-primary]="waitingVenue.theme.primary"
+           [style.--venue-bg]="waitingVenue.theme.background"
+           [style.background-image]="venueImage(waitingVenue, 0.68)">
+    <h2>於「{{ waitingVenue.name }}」等候對手…</h2>
+    <p class="opening-line" *ngIf="waitingVenue.openingLine">{{ waitingVenue.openingLine }}</p>
+    <p class="hint">其他玩家選擇此場地即可加入對戰</p>
+
+    <div class="qr-section" *ngIf="qrDataUrl">
+      <img class="qr-img" [src]="qrDataUrl" alt="掃描前往此場地" />
+      <p class="qr-hint">掃描 QR Code 邀請朋友前來</p>
+    </div>
+
+    <div class="link-section">
+      <a class="join-link" [href]="joinUrl" target="_blank" rel="noopener">{{ joinUrl }}</a>
+      <button class="btn-copy" (click)="copyLink()">{{ copied ? '✓ 已複製' : '複製連結' }}</button>
+    </div>
+
+    <div class="spinner"></div>
+    <button class="btn secondary" (click)="cancelWaiting()">取消對局</button>
+  </section>
+</div>

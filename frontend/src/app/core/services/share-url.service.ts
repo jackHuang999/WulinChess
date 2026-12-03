@@ -1,0 +1,34 @@
+import { HttpClient } from '@angular/common/http';
+import { Injectable, inject } from '@angular/core';
+import { Observable, catchError, map, of, shareReplay } from 'rxjs';
+
+const LOCAL_HOSTS = ['localhost', '127.0.0.1', '[::1]'];
+const CHOICE_KEY = 'wulinchess_share_origin';
+
+/**
+ * 給其他裝置（手機掃 QR Code）使用的網址根。
+ * 從本機以 localhost 開啟時，改用伺服器回報的區域網路網址（可能有多個，實體網卡優先），
+ * 否則手機掃到的 localhost 會指向手機自己。
+ */
+@Injectable({ providedIn: 'root' })
+export class ShareUrlService {
+  private http = inject(HttpClient);
+
+  readonly candidates$: Observable<string[]> = LOCAL_HOSTS.includes(location.hostname)
+    ? this.http.get<{ lanUrls: string[] }>('/api/server-info').pipe(
+        map(info => info.lanUrls.length > 0 ? info.lanUrls : [location.origin]),
+        catchError(() => of([location.origin])),
+        shareReplay(1),
+      )
+    : of([location.origin]);
+
+  /** 使用者上次選的網址（仍在候選中才採用），否則取第一個。 */
+  pick(candidates: string[]): string {
+    const saved = localStorage.getItem(CHOICE_KEY);
+    return saved && candidates.includes(saved) ? saved : candidates[0];
+  }
+
+  remember(origin: string): void {
+    localStorage.setItem(CHOICE_KEY, origin);
+  }
+}

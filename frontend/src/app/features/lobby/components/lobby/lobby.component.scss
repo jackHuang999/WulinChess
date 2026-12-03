@@ -1,0 +1,662 @@
+.lobby-container {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+
+  min-height: 100vh;
+  background: #1a0a00;
+  color: #f5deb3;
+  padding: 1.5rem 1rem 2rem;
+  gap: 1rem;
+
+  // ── 頁首：左側封面圖、中間主／副標題（水平置中）、右側縮小版 QR Code；左右兩側同寬＝左右對稱 ──
+  .hero {
+    --side: clamp(62px, 17.6vw, 132px);   // 左右兩側的寬度
+    display: grid;
+    grid-template-columns: var(--side) minmax(0, 1fr) var(--side);
+    align-items: center;
+    column-gap: 0.5rem;
+    width: 100%;
+    max-width: 760px;
+
+    .cover {
+      width: var(--side);
+      height: auto;
+      filter: drop-shadow(0 3px 8px rgba(0, 0, 0, 0.6));
+    }
+
+    .hero-text {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 1rem;
+      text-align: center;
+    }
+
+    .hero-side { display: flex; justify-content: center; }
+
+    // 縮小版 QR Code：固定顯示（不隨版面寬度隱藏），不顯示網址，點一下開放大視窗
+    .qr-mini {
+      width: calc(var(--side) * 0.8);
+      padding: 0.2rem;
+      border-radius: 8px;
+      border: 1px solid #8b5e1a;
+      background: #f5deb3;
+      cursor: pointer;
+      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.45);
+      line-height: 0;
+      img { width: 100%; height: auto; border-radius: 4px; display: block; }
+      &:hover { border-color: #d4a017; }
+    }
+  }
+
+  .title {
+    margin: 0;
+    font-size: clamp(1.2rem, 6.4vw, 2.5rem);
+    white-space: nowrap;
+    color: #d4a017;
+    text-shadow: 0 0 10px rgba(212, 160, 23, 0.6);
+  }
+
+  .subtitle {
+    margin: -0.6rem 0 0;
+    font-size: clamp(0.7rem, 3.2vw, 1rem);
+    opacity: 0.6;
+    letter-spacing: 0.25em;
+    white-space: nowrap;
+  }
+
+  // ── 大廳 QR Code 放大視窗（Modal）──────────────────────────
+  .qr-modal {
+    position: fixed;
+    inset: 0;
+    z-index: 5000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1rem;
+    background: rgba(0, 0, 0, 0.7);
+
+    .qr-modal-card {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0.6rem;
+      width: min(100%, 340px);
+      padding: 1.4rem 1.2rem 1.2rem;
+      border-radius: 14px;
+      border: 1px solid #8b5e1a;
+      background: #2d1a00;
+      color: #f5deb3;
+      box-shadow: 0 10px 40px rgba(0, 0, 0, 0.7);
+    }
+    .qr-modal-img { width: min(100%, 260px); height: auto; border-radius: 8px; }
+    .qr-modal-caption { font-size: 1rem; letter-spacing: 0.15em; }
+    .qr-modal-url {
+      font-size: 0.8rem;
+      font-family: monospace;
+      color: #d4a017;
+      word-break: break-all;
+      text-align: center;
+    }
+    .qr-modal-close {
+      position: absolute;
+      top: 0.4rem;
+      right: 0.5rem;
+      border: none;
+      background: transparent;
+      color: #f5deb3;
+      font-size: 1.1rem;
+      cursor: pointer;
+      opacity: 0.7;
+      &:hover { opacity: 1; }
+    }
+    .qr-modal-switch {
+      font: inherit;
+      font-size: 0.8rem;
+      padding: 0.2rem 0.8rem;
+      border-radius: 999px;
+      border: 1px solid #8b5e1a;
+      background: transparent;
+      color: #f5deb3;
+      cursor: pointer;
+      &:hover { background: #3a2405; }
+    }
+  }
+
+  .panel {
+    background: #2d1a00;
+    border: 1px solid #8b5e1a;
+    border-radius: 12px;
+    padding: 1.5rem;
+    width: 100%;
+    max-width: 400px;
+
+    &.wide { max-width: 760px; }
+
+    // 武林盟主爭霸賽入口：標題置中，區塊內只有一個按鈕
+    // 配色與下方「隨意切磋」的棕金色區分：深朱紅底、金色邊框
+    &.tournament-entry {
+      text-align: center;
+      background: linear-gradient(180deg, #4a1016, #2a0a10);
+      border: 2px solid #e0b84a;
+      box-shadow: 0 0 18px rgba(200, 40, 50, 0.35), inset 0 0 24px rgba(0, 0, 0, 0.35);
+      h2 { margin-bottom: 0.8rem; color: #ffd98a; text-shadow: 0 0 10px rgba(255, 120, 90, 0.5); }
+      .tournament-btn {
+        padding: 0.7rem 2.2rem;
+        font-size: 1.1rem;
+        font-weight: 800;
+        letter-spacing: 0.15em;
+        border-radius: 999px;
+        border: 1px solid #ffd98a;
+        background: linear-gradient(180deg, #e0463c, #a31d24);
+        color: #fff3d6;
+        cursor: pointer;
+        box-shadow: 0 3px 10px rgba(0, 0, 0, 0.45);
+        &:hover { filter: brightness(1.12); }
+      }
+    }
+
+    // 場地總覽標題列：左標題、右「棋局總覽」連結（另開分頁到 /admin）
+    .overview-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      margin-bottom: 0.9rem;
+      h2 { margin: 0; }
+
+      .admin-link {
+        flex-shrink: 0;
+        padding: 0.4rem 1.1rem;
+        border-radius: 999px;
+        border: 1px solid #d4a017;
+        background: #3a2405;
+        color: #f5deb3;
+        font-size: 0.95rem;
+        font-weight: bold;
+        text-decoration: none;
+        white-space: nowrap;
+        &:hover { background: #5a3a0a; }
+      }
+    }
+
+    h2 {
+      font-size: 1.1rem;
+      margin: 0 0 0.9rem;
+      color: #d4a017;
+      &:not(:first-child) { margin-top: 1.4rem; }
+      &.overview-title { font-size: 1.32rem; }   // 場地總覽標題：1.1rem 加大 20%
+    }
+  }
+
+  // ── 人物卡片 ─────────────────────────────────────────────
+  .character-grid {
+    display: grid;
+    // 固定 90px 欄寬不再平分撐開，整排置中（多出的空間落在左右兩側）；手機另設一列 2 位
+    grid-template-columns: repeat(auto-fill, 90px);
+    justify-content: center;
+    gap: 0.4rem;
+    margin-bottom: 1.2rem;
+  }
+
+  .character-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.15rem;
+    padding: 0.4rem 0.2rem;
+    background: #1f1200;
+    border: 2px solid #4a3414;   // 未選取時也有邊框，比卡片底色稍亮
+    border-radius: 10px;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+    transition: border-color 0.15s, transform 0.15s;
+
+    &:hover { border-color: rgba(212, 160, 23, 0.5); transform: translateY(-2px); }
+    &.selected {
+      border-color: #d4a017;
+      background: #3a2405;
+      box-shadow: 0 0 12px rgba(212, 160, 23, 0.4);
+    }
+
+    app-avatar { margin-bottom: 0.2rem; }
+
+    // 被另一方選走的人物：變暗、不可點，左上角標示「對手已選」
+    position: relative;
+    &.taken {
+      opacity: 0.38;
+      filter: grayscale(0.7);
+      cursor: not-allowed;
+      &:hover { border-color: #4a3414; transform: none; }
+    }
+    .taken-tag {
+      position: absolute;
+      top: 3px;
+      left: 3px;
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: #8b2020;
+      color: #fff;
+      font-size: 0.62rem;
+      line-height: 1.4;
+    }
+    .name { font-size: 1.05rem; font-weight: bold; }
+    .meta { font-size: 0.75rem; opacity: 0.7; }
+    .sect { color: #d4a017; opacity: 0.85; }
+  }
+
+  // ── 場地設定頁（由總覽另開的視窗） ─────────────────────────
+  .setup {
+    position: relative;
+    padding: 0 1.5rem 1.5rem;
+    overflow: hidden;
+    border-color: var(--venue-primary, #8b5e1a);
+
+    .steps { margin-top: 1rem; }
+    .error { margin-top: 1rem; }
+    .seat-title { font-size: 1.05rem; margin-top: 1rem; }
+  }
+
+  .setup-head {
+    margin: 0 -1.5rem;
+    padding: 1.2rem 1.5rem;
+    background-size: cover;
+    background-position: center;
+    border-bottom: 2px solid var(--venue-primary, #d4a017);
+
+    // 與總覽頁場地卡片相同：場地名加大＋黑色外框線，描述加大＋黑色陰影
+    h2 {
+      margin: 0;
+      font-size: 1.9rem;
+      font-weight: 900;
+      letter-spacing: 0.05em;
+      color: var(--venue-primary, #d4a017);
+      text-shadow:
+        -1.5px -1.5px 0 #000, 1.5px -1.5px 0 #000, -1.5px 1.5px 0 #000, 1.5px 1.5px 0 #000,
+        0 -1.5px 0 #000, 0 1.5px 0 #000, -1.5px 0 0 #000, 1.5px 0 0 #000,
+        0 2px 6px rgba(0, 0, 0, 0.9);
+    }
+    p {
+      margin-top: 0.35rem;
+      font-size: 1.02rem;
+      color: #fff4dc;
+      text-shadow: 0 1px 2px #000, 0 0 4px #000, 0 0 8px rgba(0, 0, 0, 0.85);
+    }
+
+  }
+
+  // ── 步驟列 ───────────────────────────────────────────────
+  .steps {
+    display: flex;
+    gap: 0.5rem;
+    list-style: none;
+    width: 100%;
+    max-width: 760px;
+
+    li {
+      flex: 1;
+      padding: 0.5rem 0.8rem;
+      border-radius: 8px;
+      background: #2d1a00;
+      border: 1px solid #5a3e14;
+      font-size: 0.9rem;
+      opacity: 0.6;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+
+      &.done   { opacity: 0.85; }
+      &.active { opacity: 1; border-color: #d4a017; color: #ffe08a; box-shadow: 0 0 10px rgba(212, 160, 23, 0.35); }
+    }
+  }
+
+  h3 {
+    font-size: 0.95rem;
+    color: #d4a017;
+    opacity: 0.9;
+    margin: 1.1rem 0 0.6rem;
+  }
+
+  .note {
+    margin-top: 0.8rem;
+    padding: 0.6rem 0.8rem;
+    border-radius: 8px;
+    background: rgba(212, 160, 23, 0.1);
+    border-left: 3px solid var(--venue-primary, #d4a017);
+    font-size: 0.88rem;
+    line-height: 1.5;
+  }
+
+  .matchup {
+    margin-top: 1.2rem;
+    padding: 0.7rem 0.9rem;
+    border-radius: 8px;
+    background: #1f1200;
+    border: 1px solid #5a3e14;
+    font-size: 0.95rem;
+
+    .label { color: var(--venue-primary, #d4a017); font-weight: bold; margin-right: 0.6rem; }
+    .vs { opacity: 0.6; margin: 0 0.35rem; }
+  }
+
+  .hint {
+    margin-top: 0.9rem;
+    font-size: 0.82rem;
+    opacity: 0.6;
+  }
+
+  // ── 場地卡片 ─────────────────────────────────────────────
+  .venue-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+    gap: 0.7rem;
+  }
+
+  .venue-item {
+    position: relative;   // 讓動作按鈕定位在場地卡片右上角
+    display: flex;
+    flex-direction: column;
+    gap: 2px;   // 狀態文字緊貼場地卡片下緣
+  }
+
+  .venue-card {
+    container-type: inline-size;   // 場地名依卡片寬度縮放（見 .venue-name）
+    text-align: left;
+    padding: 0.8rem 0.9rem;
+    border-radius: 10px;
+    border: 1px solid var(--venue-primary);
+    border-left-width: 5px;
+    background-color: var(--venue-bg);
+    background-size: cover;
+    background-position: center;
+    min-height: 92px;
+    flex: 1;   // 撐滿格子高度，同一列的卡片等高
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+    transition: transform 0.15s, box-shadow 0.15s, opacity 0.15s;
+
+    &:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 0 14px color-mix(in srgb, var(--venue-primary) 45%, transparent);
+    }
+    &.busy { opacity: 0.7; }
+
+    // 場地名：加大並加黑色外框線（八方向 1.5px 陰影疊成描邊，再加一層柔和暗影）
+    .venue-name {
+      display: block;
+      padding-right: 5.6rem;   // 右側留給右上角的按鈕，場地名不會被蓋住
+      white-space: nowrap;
+      // 依場地名字數縮放：卡片較窄時（電腦三欄），只有長名字（如六字的終南山重陽宮）會略縮小
+      font-size: min(1.45rem, calc((100cqi - 5.8rem) / var(--name-len, 3)));
+      // 行高固定（不隨字級縮放），長名字縮小字級時卡片高度仍與其他場地一致
+      line-height: 2.1rem;
+      font-weight: 900;
+      letter-spacing: 0.05em;
+      color: var(--venue-primary);
+      text-shadow:
+        -1.5px -1.5px 0 #000, 1.5px -1.5px 0 #000, -1.5px 1.5px 0 #000, 1.5px 1.5px 0 #000,
+        0 -1.5px 0 #000, 0 1.5px 0 #000, -1.5px 0 0 #000, 1.5px 0 0 #000,
+        0 2px 6px rgba(0, 0, 0, 0.9);
+    }
+    // 描述：加大並加黑色陰影，在亮的背景圖上也看得清楚
+    .venue-desc {
+      font-size: 0.92rem;
+      color: #fff4dc;
+      margin-top: 0.35rem;
+      line-height: 1.45;
+      text-wrap: balance;   // 換行時兩行等長，避免最後一個字單獨落到第二行
+      text-shadow: 0 1px 2px #000, 0 0 4px #000, 0 0 8px rgba(0, 0, 0, 0.85);
+    }
+    // 玩家清單：每位玩家一行（頭像＋名字＋身分），名字與身分不會被拆到兩行
+    .venue-players {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      margin-top: 0.45rem;
+      font-size: 0.88rem;
+      color: #ffe8a8;
+      text-shadow: 0 1px 2px #000, 0 0 4px #000, 0 0 8px rgba(0, 0, 0, 0.85);
+    }
+    .vp-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+      white-space: nowrap;
+    }
+    .vp-name { font-weight: bold; flex-shrink: 0; }
+    .vp-kind { opacity: 0.85; overflow: hidden; text-overflow: ellipsis; }
+    .vp-wait { padding-left: 2px; opacity: 0.85; font-style: italic; }
+  }
+
+  // 場地下方：狀態標籤 ＋ 對應按鈕
+  .venue-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  // 場地狀態：純文字＋狀態燈號，不做成按鈕樣式（避免被誤認為可點）；三種狀態寬度一致
+  .status-chip {
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4em;
+    width: 5.6em;
+    padding: 0 0 0.2rem;   // 上方不留內距，與卡片只隔 2px
+    font-size: 0.85rem;
+    font-weight: bold;
+    color: #a8a8a8;
+    text-shadow: 0 1px 2px #000;
+    cursor: default;
+
+    &::before {
+      content: '';
+      flex-shrink: 0;
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: currentColor;
+      box-shadow: 0 0 6px currentColor;
+    }
+
+    &.Waiting { color: #f0d35a; }
+    &.Playing {
+      color: #ff6b5e;
+      &::before { animation: status-pulse 1.2s ease-in-out infinite; }
+    }
+  }
+
+  // 開新局／加入戰局／觀戰：淺藍色系按鈕，放在場地卡片右上角，游標經過時浮起
+  .action-btn {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    z-index: 1;
+    padding: 0.32rem 1rem;
+    border-radius: 7px;
+    border: 1px solid #d6eeff;
+    background: linear-gradient(180deg, #cdeaff 0%, #8fcaf6 100%);
+    color: #0b2a45;
+    font: inherit;
+    font-size: 0.85rem;
+    font-weight: bold;
+    cursor: pointer;
+    box-shadow: 0 2px 0 #4a8fc4, 0 2px 6px rgba(0, 0, 0, 0.35);
+    transition: transform 0.15s, box-shadow 0.15s, filter 0.15s;
+
+    &:hover {
+      transform: translateY(-3px);
+      filter: brightness(1.06);
+      box-shadow: 0 5px 0 #4a8fc4, 0 8px 16px rgba(90, 170, 240, 0.45);
+    }
+    &:active {
+      transform: translateY(0);
+      box-shadow: 0 1px 0 #4a8fc4, 0 1px 3px rgba(0, 0, 0, 0.35);
+    }
+  }
+
+  .hint.center { text-align: center; }
+
+  // ── 選項 ─────────────────────────────────────────────────
+  .chip-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+
+  .chip {
+    padding: 0.45rem 1rem;
+    border-radius: 999px;
+    border: 1px solid var(--venue-primary, #8b5e1a);
+    background: transparent;
+    color: #f5deb3;
+    font: inherit;
+    cursor: pointer;
+
+    &.selected {
+      background: var(--venue-primary, #d4a017);
+      color: #1a0a00;
+      font-weight: bold;
+    }
+  }
+
+  .actions {
+    display: flex;
+    gap: 0.75rem;
+    margin-top: 1.5rem;
+  }
+
+  .btn {
+    width: 100%;
+    padding: .7rem;
+    border: none;
+    border-radius: 6px;
+    font: inherit;
+    font-size: 1rem;
+    cursor: pointer;
+    transition: opacity 0.2s;
+    &:hover { opacity: 0.85; }
+    &:disabled { opacity: 0.4; cursor: not-allowed; }
+    &.primary   { background: #d4a017; color: #1a0a00; font-weight: bold; }
+    &.primary { scroll-margin-bottom: 1.5rem; }   // 自動捲動到按鈕時下方留點空間
+    &.primary:focus:not(:disabled) {
+      outline: 2px solid #ffe08a;
+      outline-offset: 2px;
+      box-shadow: 0 0 16px rgba(255, 224, 138, 0.7);
+    }
+    &.secondary { background: #8b5e1a; color: #f5deb3; }
+  }
+
+  // ── 等候畫面 ─────────────────────────────────────────────
+  .waiting {
+    text-align: center;
+    background-color: var(--venue-bg);
+    background-size: cover;
+    background-position: center;
+    border-color: var(--venue-primary);
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
+
+    h2 { color: var(--venue-primary); }
+    .opening-line { font-size: 1.05rem; letter-spacing: 0.12em; margin-bottom: 0.6rem; color: #ffe8a8; }
+    .hint { font-size: 0.9rem; opacity: 0.7; }
+
+    .qr-section {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      margin: 1rem 0 0.5rem;
+
+      .qr-img {
+        width: 160px;
+        height: 160px;
+        border-radius: 8px;
+        border: 3px solid #8b5e1a;
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+      }
+      .qr-hint { font-size: 0.8rem; opacity: 0.6; margin-top: 0.4rem; }
+    }
+
+    .link-section {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      margin: 0.8rem 0;
+      background: #1a0a00;
+      border: 1px solid #8b5e1a;
+      border-radius: 8px;
+      padding: 0.4rem 0.6rem;
+
+      .join-link {
+        flex: 1;
+        font-size: 0.75rem;
+        color: #d4a017;
+        text-decoration: none;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        text-align: left;
+        &:hover { text-decoration: underline; }
+      }
+
+      .btn-copy {
+        flex-shrink: 0;
+        padding: 0.3rem 0.7rem;
+        background: #8b5e1a;
+        color: #f5deb3;
+        border: none;
+        border-radius: 5px;
+        cursor: pointer;
+        font-size: 0.78rem;
+        white-space: nowrap;
+        &:hover { background: #a07020; }
+      }
+    }
+
+    .spinner { margin-bottom: 1.2rem; }
+  }
+
+  .error {
+    color: #ff6b6b;
+    font-size: 0.9rem;
+    text-align: center;
+  }
+
+  .spinner {
+    width: 40px;
+    height: 40px;
+    border: 4px solid rgba(212, 160, 23, 0.3);
+    border-top-color: #d4a017;
+    border-radius: 50%;
+    animation: spin 1s linear infinite;
+    margin: 1.2rem auto 0;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  // ── 手機直向：縮小各層留白，人物一列固定 3 位並撐滿寬度 ──────
+  @media (max-width: 499.98px) {
+    padding-left: 6px;
+    padding-right: 6px;
+
+    .panel { padding-left: 12px; padding-right: 12px; }
+    .setup { padding: 0 12px 1rem; }
+    .setup-head { margin: 0 -12px; padding: 1rem 12px; }
+
+    .character-grid {
+      grid-template-columns: repeat(3, minmax(0, 1fr));   // 手機直向一列 3 位
+      gap: 6px 4px;   // 上下 6px、左右 4px
+    }
+  }
+}
+
+@keyframes status-pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50%      { opacity: 0.45; transform: scale(0.75); }
+}

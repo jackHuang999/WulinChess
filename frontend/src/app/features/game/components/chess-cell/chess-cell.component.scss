@@ -1,0 +1,147 @@
+// 棋子共用底色漸層（象牙/杏黃）：頂面左上受光、往邊緣漸暗
+$piece-bg: radial-gradient(circle at 40% 32%, #fffef0, #f3dfa6 50%, #dcb456 85%, #c79a3a 100%);
+
+// 棋子頂面：最外圈是棋子本身底色加深的細邊（$edge），內圈是與字同色的粗圈（$ring，由 ::before 畫出）。
+// 圓柱體立體感：往下延伸的側面（厚度隨格子大小等比例）＋ 落地陰影；選中／可移動的高亮也沿用同一個側面。
+@mixin piece-shadow($edge, $ring, $side, $side-dark) {
+  border: 1px solid $edge;
+  --ring-color: #{$ring};
+  --piece-side: #{$side};
+  --piece-side-dark: #{$side-dark};
+  box-shadow:
+    inset 0 -3px 6px rgba(0, 0, 0, 0.18),        // 頂面靠近邊緣漸暗
+    inset 0 2px 3px rgba(255, 255, 255, 0.45),   // 頂面上緣反光
+    var(--piece-body);
+}
+
+.cell {
+  // 圓柱側面（由上而下）：頂面與側面交界線、側面受光帶、側面本體、底緣、落地陰影。
+  // 註解不可寫在自訂屬性的值裡（// 會被原樣輸出到 CSS）
+  --thick: calc(var(--cell-size, 78px) * 0.09);
+  --piece-body:
+    0 1px 0 var(--piece-side-dark),
+    0 calc(var(--thick) * 0.4) 0 var(--piece-side-light, #e2bf6c),
+    0 calc(var(--thick) * 0.75) 0 var(--piece-side),
+    0 var(--thick) 0 var(--piece-side),
+    0 calc(var(--thick) + 1px) 0 var(--piece-side-dark),
+    0 calc(var(--thick) + 3px) 6px rgba(0, 0, 0, 0.55);
+  width: calc(var(--cell-size, 78px) - 4px);
+  height: calc(var(--cell-size, 78px) - 4px);
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  position: relative;
+  user-select: none;
+  transition: transform 0.15s, box-shadow 0.15s;
+
+  background: $piece-bg;
+  @include piece-shadow(#a07a30, transparent, #b88a34, #6e4a12);
+  // 連同側面一起置中於格子內，再多往上 2.5px，讓側面底緣剛好停在下緣格線上（margin 每 2px 對應位移 1px）（以玩家視角，壓到上緣格線屬正常遮蔽）
+  margin-bottom: calc(var(--thick) + 5px);
+
+  // 內圈：與字同色的粗圈，略往內縮
+  &::before {
+    content: '';
+    position: absolute;
+    inset: calc(var(--cell-size, 78px) * 0.06);
+    border-radius: 50%;
+    border: max(2px, calc(var(--cell-size, 78px) * 0.035)) solid var(--ring-color, transparent);
+    pointer-events: none;
+  }
+
+  .piece-label {
+    position: relative;   // 字疊在內圈之上
+    font-size: calc(var(--cell-size, 78px) * 0.52);
+    font-weight: 900;
+    line-height: 1;
+    letter-spacing: -0.02em;
+    // 預設灰色（翻面前站位用）
+    color: #5a3a00;
+  }
+
+  &:hover {
+    transform: translateY(-2px);
+  }
+
+  // ── 空格 ──────────────────────────────────
+  &.empty {
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    --piece-body: 0 0 0 transparent;   // 空格被標為可移動目標時，不要出現圓柱側面
+    margin-bottom: 0;
+    cursor: default;
+    &::before { display: none; }
+    &:hover { transform: none; }
+    .piece-label { display: none; }
+  }
+
+  // ── 暗棋（背面）─────────────────────────────
+  &.face-down {
+    background: radial-gradient(circle at 38% 35%, #8a5a18, #5a3205 60%, #2e1800);
+    @include piece-shadow(#1a0c00, rgba(200, 140, 40, 0.35), #4a2a06, #1e0f00);
+    --piece-side-light: #7a4c14;
+
+    .piece-label {
+      font-size: calc(var(--cell-size, 78px) * 0.52);
+      color: #e8a820;
+      text-shadow:
+        0 1px 2px rgba(0, 0, 0, 0.8),
+        0 0 8px rgba(220, 160, 20, 0.6);
+    }
+  }
+
+  // ── 紅方棋子 ───────────────────────────────
+  &.red {
+    @include piece-shadow(#a07a30, #c41a1a, #b88a34, #6e4a12);
+
+    .piece-label {
+      color: #c41a1a;
+      text-shadow:
+        0 1px 0 rgba(255, 200, 200, 0.7),
+        0 -1px 0 rgba(80, 0, 0, 0.5),
+        0 2px 4px rgba(0, 0, 0, 0.25);
+    }
+  }
+
+  // ── 黑方棋子（黑色）─────────────────────────
+  &.black {
+    @include piece-shadow(#a07a30, #0e0f0e, #b88a34, #6e4a12);
+
+    .piece-label {
+      color: #0e0f0e;
+      text-shadow:
+        0 1px 0 rgba(160, 255, 160, 0.6),
+        0 -1px 0 rgba(0, 30, 0, 0.5),
+        0 2px 4px rgba(0, 0, 0, 0.25);
+    }
+  }
+
+  // ── 選中高亮 ───────────────────────────────
+  &.selected {
+    border-color: #f5c800 !important;
+    transform: scale(1.1) translateY(-2px);
+    box-shadow:
+      inset 0 3px 5px rgba(0, 0, 0, 0.1),
+      var(--piece-body),
+      0 0 18px rgba(255, 220, 50, 0.9) !important;
+  }
+
+  // ── 拖曳來源（半透明）────────────────────
+  &.is-dragging {
+    opacity: 0.35;
+    transform: scale(0.88);
+    transition: none;
+    box-shadow: none !important;
+  }
+
+  // ── 可移動目標 ────────────────────────────
+  &.highlighted {
+    border-color: #4fc84f !important;
+    box-shadow:
+      var(--piece-body),
+      0 0 14px rgba(79, 200, 79, 0.75) !important;
+  }
+}

@@ -1,0 +1,110 @@
+.game-info {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: .6rem 1.2rem;
+  background: rgba(0, 0, 0, 0.45);
+  border-bottom: 1px solid var(--venue-primary, #8b5e1a);
+  height: 4.4rem;
+  box-sizing: border-box;
+  overflow: hidden;
+
+  // 場地名改在第二列的場地卡片顯示，訊息列只放狀態與按鈕
+  .center {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: .2rem;
+  }
+
+  .status {
+    font-size: 1.1rem;
+    line-height: 1.5rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
+    color: #aaa;
+    &.my-turn { color: #ffe066; font-weight: bold; }
+  }
+
+  // 副訊息固定一行高度（無內容時也保留），過長以省略號截斷
+  .sub {
+    display: block;
+    height: 1.3rem;
+    line-height: 1.3rem;
+    max-width: 100%;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .error { color: #ff6b6b; font-size: .85rem; }
+  .disconnect-warning { color: #ffa500; font-size: .85rem; }
+
+  .right { flex-shrink: 0; white-space: nowrap; }
+
+  .btn-back {
+    padding: .4rem .9rem;
+    background: #8b5e1a;
+    color: #f5deb3;
+    border: none;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: .9rem;
+    &:hover { background: #a07020; }
+  }
+
+  .btn-resign {
+    padding: .35rem .8rem;
+    margin-left: .4rem;
+    background: transparent;
+    color: #ffb0a0;
+    border: 1px solid #a04030;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: .85rem;
+    &:hover { background: #5e1e1e; }
+  }
+
+  .draw-msg {
+    font-size: .85rem;
+    color: #ffe066;
+    margin-right: .4rem;
+  }
+
+  .btn-draw {
+    padding: .35rem .8rem;
+    background: #4a6e28;
+    color: #d4f5a0;
+    border: 1px solid #6aaa30;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: .85rem;
+    &:hover { background: #5a8830; }
+  }
+
+  .btn-accept {
+    padding: .35rem .8rem;
+    background: #1e5e1e;
+    color: #a0ff80;
+    border: 1px solid #4fc84f;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: .85rem;
+    margin-right: .4rem;
+    &:hover { background: #2a7a2a; }
+  }
+
+  .btn-decline {
+    padding: .35rem .8rem;
+    background: #5e1e1e;
+    color: #ff9090;
+    border: 1px solid #c84f4f;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: .85rem;
+    &:hover { background: #7a2a2a; }
+  }
+}

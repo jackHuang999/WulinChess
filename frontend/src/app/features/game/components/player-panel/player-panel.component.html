@@ -1,0 +1,16 @@
+<div class="player-panel" [class.active]="active">
+  <app-avatar [character]="character" [size]="46"></app-avatar>
+  <div class="info">
+    <div class="name-row">
+      <span class="name">{{ character?.name ?? '？' }}</span>
+      <span class="tag">{{ label }}</span>
+    </div>
+    <div class="meta">
+      {{ character?.title }}<ng-container *ngIf="colorText">・{{ colorText }}<span
+        class="side-piece" [class.red]="colorText === '紅方'" [class.black]="colorText === '黑方'">{{ colorText === '紅方' ? '帥' : '將' }}</span></ng-container>
+    </div>
+  </div>
+  <span class="turn" *ngIf="active">行棋中</span>
+
+  <div class="bubble" *ngIf="bubble" [class.below]="bubbleBelow" [class.ultimate]="bubbleUltimate">{{ shownText }}<span class="rest">{{ restText }}</span></div>
+</div>

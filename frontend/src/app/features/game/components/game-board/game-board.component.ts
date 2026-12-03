@@ -1,0 +1,941 @@
+import { Component, OnInit, OnDestroy, AfterViewInit, ElementRef, HostListener, NgZone } from '@angular/core';
+import { ActivatedRoute, Router } from '@angular/router';
+import { Subscription, Subject, fromEvent } from 'rxjs';
+import { debounceTime, takeUntil } from 'rxjs/operators';
+import { GameStateService } from '../../../../core/services/game-state.service';
+import { SignalrService } from '../../../../core/services/signalr.service';
+import { ContentService } from '../../../../core/services/content.service';
+import { GameState, PlayerInfo } from '../../../../models/game-state.model';
+import {
+  CharacterInfo, DIFFICULTY_LABEL, DialogueDto, Difficulty, VenueInfo, WuxiaContent
+} from '../../../../models/content.model';
+import { GameStatus, PieceColor } from '../../../../models/enums';
+import { PIECE_LABELS } from '../../../../models/piece-labels';
+import { isVenueTab, isTournamentTab, closeTabOrGoLobby } from '../../../../core/venue-tab';
+import { PlayerPanelComponent } from '../player-panel/player-panel.component';
+import { ConfirmDialogService } from '../../../../core/services/confirm-dialog.service';
+
+const BUBBLE_MS = 4000;
+
+const GAME_OVER_REASON: Record<string, string> = {
+  Forfeit: '一方投降或中途離開',
+  Disconnect: '一方斷線未歸',
+  Timeout: '閒置過久，輪到的一方超時判負',
+};
+
+/** 視為手機直向的寬度（px），與 scss 的 @media 斷點一致。 */
+const NARROW_SCREEN = 500;
+
+@Component({
+  selector: 'app-game-board',
+  standalone: false,
+  templateUrl: './game-board.component.html',
+  styleUrls: ['./game-board.component.scss'],
+})
+export class GameBoardComponent implements OnInit, AfterViewInit, OnDestroy {
+  state: GameState | null = null;
+  selectedRow = -1;
+  selectedCol = -1;
+  errorMsg = '';
+  opponentDisconnected = false;
+  reconnectSeconds = 0;   // 伺服器保留斷線對手座位的時間，逾時判對手負
+  gameOverReason = '';
+  private leaving = false;   // 已確認離開（或被迫離開），不再詢問
+
+  // ── 和局相關狀態 ──────────────────────────────────────────
+  canProposeDraw = false;   // 是否解鎖「協議和局」按鈕（20步警告後才顯示）
+  drawPending    = false;   // 我已提議，等待對方回應
+  drawProposed   = false;   // 對方向我提議，等待我回應
+  /** 爭霸賽：真人對 AI 無進展滿 20 步時出現的「和局重新再戰」（lottery＝重打次數已用完，改為抽籤）。 */
+  tournamentDraw: { lottery: boolean } | null = null;
+
+  // ── 勝負結果覆蓋層 ───────────────────────────────────────
+  gameOverMsg  = '';
+  gameOverType: 'win' | 'lose' | 'draw' | '' = '';
+  /** 從場地總覽另開的分頁：對局結束後倒數自動關閉。 */
+  readonly venueTab = isVenueTab();
+  static readonly AUTO_CLOSE_SECONDS = 10;
+  autoCloseSeconds = 0;
+  private autoCloseTimer?: ReturnType<typeof setInterval>;
+
+  // ── 上訴再戰 ─────────────────────────────────────────────
+  /** 輸家在結算畫面倒數內可上訴；按下後倒數停止。 */
+  appealSeconds = 0;
+  appealPending = false;      // 我已上訴，等對手回應
+  appealRequested = false;    // 對手上訴，等我回應
+  appealDeclined = false;     // 上訴被拒，即將結束
+
+  // ── 自動縮放 ─────────────────────────────────────────────
+  cellSize = 78;
+
+  // ── 拖曳狀態 ─────────────────────────────────────────────
+  dragRow = -1;
+  dragCol = -1;
+  dragOverRow = -1;
+  dragOverCol = -1;
+
+  // ── 觸控拖曳狀態 ─────────────────────────────────────────
+  touchDragging = false;
+  private touchStartRow = -1;
+  private touchStartCol = -1;
+  private touchOriginX = 0;
+  private touchOriginY = 0;
+  private touchMoved = false;
+  ghostX = 0;
+  ghostY = 0;
+  ghostLabel = '';
+  ghostColor = '';
+  ghostFaceDown = false;
+
+  private destroy$ = new Subject<void>();
+
+  // ── 吃子動畫 ─────────────────────────────────────────────
+  captureAnimPos: { row: number; col: number } | null = null;
+  private captureAnimTimer: any;
+
+  // ── 對手動作提示：移動軌跡與翻牌效果 ────────────────────
+  moveAnim: { fromRow: number; fromCol: number; toRow: number; toCol: number } | null = null;
+  flipAnimPos: { row: number; col: number } | null = null;
+  private moveAnimTimer: any;
+  private flipAnimTimer: any;
+
+  // ── 被吃棋子記錄 ─────────────────────────────────────────
+  capturedByMe:       { pieceType: string; pieceColor: string }[] = [];
+  capturedByOpponent: { pieceType: string; pieceColor: string }[] = [];
+
+  // ── 武俠人物與場地 ───────────────────────────────────────
+  content: WuxiaContent | null = null;
+  bubbles: Record<string, string> = {};       // connectionId → 目前顯示的台詞
+  endLines: { character: CharacterInfo | null; text: string }[] = [];   // 勝負結語
+  /** 吃將帥時的大絕招演出（全畫面招式名稱＋頭像），約 2.6 秒後消失。 */
+  ultimate: { key: number; character: CharacterInfo | null; move: string; rest: string; moveLen: number } | null = null;
+  /** 正在顯示大絕招台詞的玩家（泡泡改為特殊樣式）。 */
+  ultimateSpeaker: string | null = null;
+  shake = false;
+  /** 投降演出（舉白旗），約 2.6 秒後消失。 */
+  surrender: { key: number; character: CharacterInfo | null } | null = null;
+  private surrenderTimer?: ReturnType<typeof setTimeout>;
+  private ultimateTimer?: ReturnType<typeof setTimeout>;
+  /** 大絕招演出長度（與 scss 的 ult-overlay 一致；伺服器等它播完才送出棋步）。 */
+  private static readonly ULTIMATE_MS = 2600;
+  /** 大絕招播完後才冒出的招式台詞泡泡。 */
+  private ultimateBubble?: { connectionId: string; timer: ReturnType<typeof setTimeout> };
+  /** 罐頭訊息：清單是否展開、送出後冷卻中（3 秒，與伺服器一致）。 */
+  quickChatOpen = false;
+  quickChatCooling = false;
+  private quickChatTimer?: ReturnType<typeof setTimeout>;
+  /**
+   * 結算畫面延後出現：先讓雙方的勝／負台詞逐字講完並停留一下，避免一分出勝負就被蓋掉。
+   * 沒有台詞（和局）時等 1.2 秒；最多等 6 秒。
+   */
+  gameOverShown = false;
+  private gameOverAt = 0;
+  private revealAt = 0;
+  private revealTimer?: ReturnType<typeof setTimeout>;
+  private static readonly REVEAL_BASE_MS = 1200;
+  private static readonly REVEAL_READ_MS = 1800;
+  private static readonly REVEAL_MAX_MS = 6000;
+  showVenueIntro = true;   // 開局時於棋盤上浮現場地名與氛圍詩句
+  private bubbleTimers: Record<string, ReturnType<typeof setTimeout>> = {};
+  private introTimer?: ReturnType<typeof setTimeout>;
+
+  private subs = new Subscription();
+  private errorTimer: any;
+
+  constructor(
+    private gameStateService: GameStateService,
+    private signalr: SignalrService,
+    private contentService: ContentService,
+    private router: Router,
+    private route: ActivatedRoute,
+    private el: ElementRef,
+    private ngZone: NgZone,
+    private confirmDialog: ConfirmDialogService,
+  ) {}
+
+  ngOnInit(): void {
+    this.subs.add(
+      this.gameStateService.state$.subscribe(s => {
+        this.state = s;
+        if (s?.status === GameStatus.Finished) {
+          this.selectedRow = -1;
+          this.selectedCol = -1;
+        }
+      })
+    );
+    this.subs.add(this.contentService.content$.subscribe(c => this.content = c));
+    this.introTimer = setTimeout(() => this.showVenueIntro = false, 3200);
+    // 需在 state 訂閱之後，才能以 roomId 過濾掉上一局殘留的台詞
+    this.subs.add(this.signalr.onDialogue$.subscribe(d => this.onDialogue(d)));
+    this.subs.add(
+      this.signalr.onError$.subscribe(({ code, message }) => {
+        if (code === 'RECONNECT_FAILED') { this.exitToLobby(message); return; }
+        this.showError(message);
+        this.selectedRow = -1;
+        this.selectedCol = -1;
+      })
+    );
+    // 直接開啟對局網址、或重新整理後無法接回對局：沒有可顯示的對局就回大廳
+    // 網址上的對局必須是目前持有（或正在重連）的對局；直接開啟舊網址、或無法接回時回大廳
+    this.signalr.ready.then(() => {
+      const roomId = this.route.snapshot.paramMap.get('roomId');
+      const showing = this.state?.roomId === roomId;
+      const reconnecting = !this.state && this.signalr.currentRoomId === roomId;
+      if (!showing && !reconnecting) this.exitToLobby('找不到這個對局，可能已經結束');
+      // 以瀏覽紀錄回到已結束的賽事對局：結算畫面早已看過，直接回對戰表
+      else if (showing && this.state?.tournamentId && this.state.status === GameStatus.Finished)
+        this.goToBracket(this.state.tournamentId);
+    });
+    this.subs.add(
+      this.signalr.onOpponentDisconnected$.subscribe(({ timeoutSeconds }) => {
+        this.opponentDisconnected = true;
+        this.reconnectSeconds = timeoutSeconds;
+      })
+    );
+    this.subs.add(
+      this.signalr.onOpponentReconnected$.subscribe(() => {
+        this.opponentDisconnected = false;
+      })
+    );
+    this.subs.add(
+      this.signalr.onGameOver$.subscribe(({ winnerId, reason }) => {
+        if (winnerId === 'draw') {
+          this.gameOverMsg  = '🤝 和局';
+          this.gameOverType = 'draw';
+        } else if (this.state?.isSpectator) {
+          const winner = this.state.players.find(p => p.connectionId === winnerId) ?? null;
+          this.gameOverMsg  = `🏆 ${this.characterOf(winner)?.name ?? ''} 獲勝`;
+          this.gameOverType = 'win';
+        } else {
+          const isWinner = winnerId === this.signalr.connectionId;
+          this.gameOverMsg  = isWinner ? '🎉 你贏了！' : '💀 你輸了…';
+          this.gameOverType = isWinner ? 'win' : 'lose';
+        }
+        if (reason === 'Forfeit' && winnerId !== 'draw') {
+          const loser = this.state?.players.find(p => p.connectionId !== winnerId) ?? null;
+          this.surrender = { key: Date.now(), character: this.characterOf(loser) };
+          clearTimeout(this.surrenderTimer);
+          this.surrenderTimer = setTimeout(() => this.surrender = null, 2600);
+        }
+        this.gameOverReason = GAME_OVER_REASON[reason ?? ''] ?? '';
+        this.gameOverAt = Date.now();
+        this.scheduleGameOverReveal(GameBoardComponent.REVEAL_BASE_MS);
+        this.opponentDisconnected = false;
+        this.canProposeDraw = false;
+        this.drawPending    = false;
+        this.drawProposed   = false;
+        this.tournamentDraw = null;
+      })
+    );
+
+    // 吃子動畫：伺服器確認移動後，若為吃子則觸發；同時處理警告訊息
+    this.subs.add(
+      this.signalr.onPieceMoved$.subscribe(dto => {
+        if (dto.perpetualChaseWarning) this.showError('⚠️ 禁止長追！');
+        if (dto.idleMoveWarning) this.onIdleWarning();
+        clearTimeout(this.moveAnimTimer);
+        this.moveAnim = null;
+        setTimeout(() => {
+          this.moveAnim = { fromRow: dto.fromRow, fromCol: dto.fromCol, toRow: dto.toRow, toCol: dto.toCol };
+          this.moveAnimTimer = setTimeout(() => this.moveAnim = null, 900);
+        });
+        if (dto.isCapture) {
+          clearTimeout(this.captureAnimTimer);
+          this.captureAnimPos = { row: dto.toRow, col: dto.toCol };
+          this.captureAnimTimer = setTimeout(() => {
+            this.captureAnimPos = null;
+          }, 600);
+
+          // 吃子托盤記錄下方那位玩家（我；觀戰時為玩家A）的戰果
+          const bottom = this.bottomPlayer;
+          if (dto.capturedPieceType && bottom?.color) {
+            const bottomColor = bottom.color as string;
+            const topColor = bottomColor === 'Red' ? 'Black' : 'Red';
+            if (dto.nextTurnConnectionId === bottom.connectionId) {
+              this.capturedByOpponent.push({ pieceType: dto.capturedPieceType, pieceColor: bottomColor });
+            } else {
+              this.capturedByMe.push({ pieceType: dto.capturedPieceType, pieceColor: topColor });
+            }
+          }
+        }
+      })
+    );
+
+    // 翻牌警告（翻牌本身重置計數，idleMoveWarning 恆為 false；預留供未來擴充）
+    this.subs.add(
+      this.signalr.onCardFlipped$.subscribe(dto => {
+        clearTimeout(this.flipAnimTimer);
+        this.flipAnimPos = null;
+        setTimeout(() => {
+          this.flipAnimPos = { row: dto.row, col: dto.col };
+          this.flipAnimTimer = setTimeout(() => this.flipAnimPos = null, 900);
+        });
+        if (dto.idleMoveWarning) this.onIdleWarning();
+      })
+    );
+
+    // 上訴再戰
+    this.subs.add(this.signalr.onAppealPending$.subscribe(() => { this.appealPending = true; this.stopCountdown(); }));
+    this.subs.add(this.signalr.onAppealRequested$.subscribe(() => { this.appealRequested = true; this.stopCountdown(); }));
+    this.subs.add(this.signalr.onAppealDeclined$.subscribe(() => {
+      this.appealPending = this.appealRequested = false;
+      this.appealDeclined = true;
+      this.autoCloseSeconds = 0;
+      // 雙方結束：場地分頁關閉，其他分頁回大廳
+      setTimeout(() => closeTabOrGoLobby(this.router), 1500);
+    }));
+    this.subs.add(this.signalr.onAppealAccepted$.subscribe(() => this.resetForRematch()));
+
+    // 對方提議和局
+    this.subs.add(
+      this.signalr.onDrawProposed$.subscribe(() => {
+        this.drawProposed = true;
+      })
+    );
+
+    // 對方拒絕我的提議
+    this.subs.add(
+      this.signalr.onDrawDeclined$.subscribe(() => {
+        this.drawPending = false;
+        this.showError('對方拒絕和局提議');
+      })
+    );
+
+    // 爭霸賽：可提出和局重打的通知；對局結束後不再自動跳轉，由玩家按「繼續前進」回到對戰表（接著播放小劇場）
+    this.subs.add(this.signalr.onTournamentDrawAvailable$.subscribe(d => {
+      if (this.state?.status === GameStatus.InProgress && !this.isSpectator) this.tournamentDraw = d;
+    }));
+
+    // ── 自動縮放初始化 ────────────────────────────────────────
+    this.computeCellSize();
+    this.ngZone.runOutsideAngular(() => {
+      fromEvent(window, 'resize')
+        .pipe(debounceTime(100), takeUntil(this.destroy$))
+        .subscribe(() => this.ngZone.run(() => this.computeCellSize()));
+    });
+  }
+
+  ngAfterViewInit(): void {
+    // 以 non-passive 方式註冊 touchmove，允許 preventDefault() 阻擋頁面捲動
+    const boardEl = this.el.nativeElement.querySelector('.board');
+    if (boardEl) {
+      this.ngZone.runOutsideAngular(() => {
+        boardEl.addEventListener('touchmove', (e: TouchEvent) => {
+          this.ngZone.run(() => this.onTouchMove(e));
+        }, { passive: false });
+      });
+    }
+  }
+
+  ngOnDestroy(): void {
+    this.subs.unsubscribe();
+    this.destroy$.next();
+    this.destroy$.complete();
+    clearTimeout(this.errorTimer);
+    clearTimeout(this.captureAnimTimer);
+    clearTimeout(this.moveAnimTimer);
+    clearTimeout(this.flipAnimTimer);
+    Object.values(this.bubbleTimers).forEach(t => clearTimeout(t));
+    clearTimeout(this.introTimer);
+    clearTimeout(this.ultimateTimer);
+    clearTimeout(this.ultimateBubble?.timer);
+    clearTimeout(this.revealTimer);
+    clearTimeout(this.surrenderTimer);
+    clearTimeout(this.quickChatTimer);
+    clearInterval(this.autoCloseTimer);
+  }
+
+  // ── 人物與場地 ───────────────────────────────────────────
+
+  get isSpectator(): boolean { return !!this.state?.isSpectator; }
+
+  /** 下方面板：我；觀戰時為玩家A。 */
+  get bottomPlayer(): PlayerInfo | null {
+    const s = this.state;
+    if (!s) return null;
+    // 觀戰爭霸賽 AI 模式時，主玩家固定在下方（換邊重打也不變）
+    if (s.isSpectator) return s.players.find(p => p.isMain) ?? s.players[0] ?? null;
+    return s.players.find(p => p.connectionId === s.myConnectionId) ?? null;
+  }
+
+  /** 上方面板：對手；觀戰時為玩家B。 */
+  get topPlayer(): PlayerInfo | null {
+    const s = this.state;
+    if (!s) return null;
+    if (s.isSpectator) { const b = this.bottomPlayer; return s.players.find(p => p !== b) ?? null; }
+    return s.players.find(p => p.connectionId !== s.myConnectionId) ?? null;
+  }
+
+  /** 連續 30 步無吃子/翻牌：真人局開放提議和局；有 AI 的對局提醒滿 50 步將自動和局。 */
+  private onIdleWarning(): void {
+    if (this.state?.tournamentId) return;   // 爭霸賽有自己的和局規則（無暗子後 20／50 步）
+    this.canProposeDraw = this.drawAllowed;
+    this.showError(this.drawAllowed
+      ? '⚠️ 30步無進展，可議和'
+      : '⚠️ 30步無進展，50步和局', 4000);
+  }
+
+  /** 和局需由對手同意，只開放給真人對真人。 */
+  get drawAllowed(): boolean {
+    return !this.isSpectator && !!this.topPlayer && !this.topPlayer.isAi;
+  }
+
+  seatLabel(player: PlayerInfo | null): string {
+    const s = this.state;
+    if (!s || !player) return '';
+    const seat = s.players.indexOf(player) === 0 ? '玩家A' : '玩家B';
+    const kind = player.isAi ? `AI·${DIFFICULTY_LABEL[player.aiDifficulty as Difficulty] ?? ''}` : '真人';
+    if (s.isSpectator) return `${seat}・${kind}`;
+    return player.connectionId === s.myConnectionId ? `${seat}・你` : `${seat}・${kind}`;
+  }
+
+  isActive(player: PlayerInfo | null): boolean {
+    const s = this.state;
+    return !!s && !!player && s.status === GameStatus.InProgress && s.currentTurnConnectionId === player.connectionId;
+  }
+
+  /** 觀戰時頁首顯示輪到誰。 */
+  get spectatorStatus(): string {
+    const s = this.state;
+    if (!s?.isSpectator || s.status !== GameStatus.InProgress) return '';
+    const turn = s.players.find(p => p.connectionId === s.currentTurnConnectionId) ?? null;
+    return `觀戰中・輪到 ${this.characterOf(turn)?.name ?? ''}`;
+  }
+
+  get venue(): VenueInfo | null {
+    return ContentService.findVenue(this.content, this.state?.venueId);
+  }
+
+  /** 場地卡片背景：場地圖加暗色遮罩，讓上面的文字清楚可讀（同大廳）。 */
+  get venueCardImage(): string | null {
+    const bg = this.venue?.background;
+    return bg ? `linear-gradient(rgba(0,0,0,0.35), rgba(0,0,0,0.35)), url("${bg}")` : null;
+  }
+
+  get venueImage(): string | null {
+    const bg = this.venue?.background;
+    return bg ? `url("${bg}")` : null;
+  }
+
+  characterOf(player: PlayerInfo | null): CharacterInfo | null {
+    return ContentService.findCharacter(this.content, player?.characterId);
+  }
+
+  bubbleOf(player: PlayerInfo | null): string {
+    return player ? this.bubbles[player.connectionId] ?? '' : '';
+  }
+
+  /** 顏色在第一次翻牌後才決定。 */
+  colorTextOf(player: PlayerInfo | null): string {
+    if (!player?.color) return '';
+    return player.color === PieceColor.Red ? '紅方' : '黑方';
+  }
+
+  private onDialogue(d: DialogueDto): void {
+    if (d.roomId !== this.state?.roomId) return;
+
+    // 同一人有新台詞時，取消還沒冒出的招式泡泡，免得舊句蓋掉新句
+    if (this.ultimateBubble?.connectionId === d.connectionId) clearTimeout(this.ultimateBubble.timer);
+
+    if (d.event === 'CaptureGeneral') {
+      // 先放大絕招，播完才顯示招式台詞（棋步與對手的台詞由伺服器在同一時間點送來）
+      this.playUltimate(d);
+      this.ultimateBubble = {
+        connectionId: d.connectionId,
+        timer: setTimeout(() => this.showBubble(d), GameBoardComponent.ULTIMATE_MS),
+      };
+      return;
+    }
+    if (this.ultimateSpeaker === d.connectionId) this.ultimateSpeaker = null;
+    const typing = this.showBubble(d);
+
+    if (d.event === 'Win' || d.event === 'Lose') {
+      // 等這句逐字打完再多留閱讀時間，才顯示結算畫面
+      this.scheduleGameOverReveal(typing + GameBoardComponent.REVEAL_READ_MS);
+      this.endLines = [...this.endLines, {
+        character: ContentService.findCharacter(this.content, d.characterId),
+        text: d.text,
+      }];
+    }
+  }
+
+  /** 顯示台詞泡泡；回傳逐字打完所需的毫秒數。 */
+  private showBubble(d: DialogueDto): number {
+    this.bubbles = { ...this.bubbles, [d.connectionId]: d.text };
+    clearTimeout(this.bubbleTimers[d.connectionId]);
+    // 顯示時間＝逐字打完所需時間＋閱讀時間，長句不會還沒看完就消失
+    const typing = [...d.text].length * PlayerPanelComponent.TYPE_MS;
+    this.bubbleTimers[d.connectionId] = setTimeout(() => {
+      const { [d.connectionId]: _, ...rest } = this.bubbles;
+      this.bubbles = rest;
+    }, Math.max(BUBBLE_MS, typing + 3000));
+    return typing;
+  }
+
+  /**
+   * 大絕招演出：招式名放大顯示，其餘為副標；棋盤同時震動。
+   * 招式名取「——」之前；沒有「——」時取第一個「！」「，」「……」之前（以最早出現者為準）。
+   * 例：「降龍十八掌——飛龍在天！」→「降龍十八掌」＋「飛龍在天！」
+   *     「六脈神劍，六劍齊發！小生得罪了。」→「六脈神劍」＋「六劍齊發！小生得罪了。」
+   */
+  private playUltimate(d: DialogueDto): void {
+    const text = d.text.trim();
+    let move = text, rest = '';
+    const dash = text.indexOf('——');
+    if (dash > 0) {
+      move = text.slice(0, dash); rest = text.slice(dash + 2);
+    } else {
+      const cut = ['！', '，', '……']
+        .map(sep => ({ sep, at: text.indexOf(sep) }))
+        .filter(x => x.at > 0 && x.at + x.sep.length < text.length)
+        .sort((a, b) => a.at - b.at)[0];
+      if (cut) {
+        const keep = cut.sep === '！' ? 1 : 0;   // 「！」留在招式名後面，「，」「……」不留
+        move = text.slice(0, cut.at + keep);
+        rest = text.slice(cut.at + cut.sep.length);
+      }
+    }
+
+    this.ultimate = {
+      key: Date.now(),
+      character: ContentService.findCharacter(this.content, d.characterId),
+      move, rest,
+      moveLen: Math.max([...move].length, 4),
+    };
+    this.ultimateSpeaker = d.connectionId;
+    this.shake = false;
+    setTimeout(() => this.shake = true);          // 重新觸發震動動畫
+    clearTimeout(this.ultimateTimer);
+    this.ultimateTimer = setTimeout(() => { this.ultimate = null; this.shake = false; }, GameBoardComponent.ULTIMATE_MS);
+  }
+
+  get rows(): number[] { return [0, 1, 2, 3]; }
+  get cols(): number[] { return [0, 1, 2, 3, 4, 5, 6, 7]; }
+
+  /** 輪到對手時棋盤半透明遮罩（觀戰時不遮）。 */
+  get isOpponentTurn(): boolean {
+    return !!this.state && !this.state.isSpectator && this.state.status === GameStatus.InProgress && !this.state.isMyTurn;
+  }
+
+  getCapturedLabel(pieceType: string, pieceColor: string): string {
+    return PIECE_LABELS[pieceColor]?.[pieceType] ?? pieceType;
+  }
+
+  isSelected(row: number, col: number): boolean {
+    return this.selectedRow === row && this.selectedCol === col;
+  }
+
+  // ── 拖曳輔助 ─────────────────────────────────────────────
+
+  isDraggable(row: number, col: number): boolean {
+    const s = this.state;
+    if (!s || !s.isMyTurn || s.status !== GameStatus.InProgress) return false;
+    const cell = s.board[row][col];
+    return !cell.isEmpty && !cell.isFaceDown && cell.pieceColor === s.myColor;
+  }
+
+  isDragSource(row: number, col: number): boolean {
+    return this.dragRow === row && this.dragCol === col;
+  }
+
+  isDragTarget(row: number, col: number): boolean {
+    return this.dragOverRow === row && this.dragOverCol === col;
+  }
+
+  isMoveDest(row: number, col: number): boolean {
+    return this.moveAnim?.toRow === row && this.moveAnim?.toCol === col;
+  }
+
+  isMoveSource(row: number, col: number): boolean {
+    return this.moveAnim?.fromRow === row && this.moveAnim?.fromCol === col;
+  }
+
+  isFlipAnim(row: number, col: number): boolean {
+    return this.flipAnimPos?.row === row && this.flipAnimPos?.col === col;
+  }
+
+  /** 目的格的棋子從來源格滑入：起點偏移（格子間距 1px）。 */
+  moveOffset(axis: 'x' | 'y'): string {
+    const m = this.moveAnim;
+    if (!m) return '0px';
+    const d = axis === 'x' ? m.fromCol - m.toCol : m.fromRow - m.toRow;
+    return `${d * (this.cellSize + 1)}px`;
+  }
+
+  isCaptureAnim(row: number, col: number): boolean {
+    return this.captureAnimPos?.row === row && this.captureAnimPos?.col === col;
+  }
+
+  // ── 拖曳事件 ─────────────────────────────────────────────
+
+  onDragStart(e: DragEvent, row: number, col: number): void {
+    this.dragRow = row;
+    this.dragCol = col;
+    this.selectedRow = row;
+    this.selectedCol = col;
+    e.dataTransfer?.setData('text', `${row},${col}`);
+    if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
+  }
+
+  onDragOver(e: DragEvent, row: number, col: number): void {
+    e.preventDefault();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+    this.dragOverRow = row;
+    this.dragOverCol = col;
+  }
+
+  onDragLeave(_e: DragEvent, row: number, col: number): void {
+    if (this.dragOverRow === row && this.dragOverCol === col) {
+      this.dragOverRow = -1;
+      this.dragOverCol = -1;
+    }
+  }
+
+  onDragEnd(): void {
+    this.dragRow = -1;
+    this.dragCol = -1;
+    this.dragOverRow = -1;
+    this.dragOverCol = -1;
+  }
+
+  onDrop(e: DragEvent, row: number, col: number): void {
+    e.preventDefault();
+    this.dragOverRow = -1;
+    this.dragOverCol = -1;
+    const fromRow = this.dragRow;
+    const fromCol = this.dragCol;
+    this.dragRow = -1;
+    this.dragCol = -1;
+    this.selectedRow = -1;
+    this.selectedCol = -1;
+    if (this.ultimate || fromRow < 0 || (fromRow === row && fromCol === col)) return;
+    this.signalr.movePiece(fromRow, fromCol, row, col);
+  }
+
+  // ── 點擊事件 ─────────────────────────────────────────────
+
+  onCellClick(row: number, col: number): void {
+    const state = this.state;
+    // 大絕招演出中棋步尚未送達，盤面與輪次還是舊的，不接受操作
+    if (this.ultimate || !state || !state.isMyTurn || state.status !== GameStatus.InProgress) return;
+
+    const cell = state.board[row][col];
+
+    if (this.selectedRow >= 0) {
+      if (this.selectedRow === row && this.selectedCol === col) {
+        this.selectedRow = -1;
+        this.selectedCol = -1;
+        return;
+      }
+      this.signalr.movePiece(this.selectedRow, this.selectedCol, row, col);
+      this.selectedRow = -1;
+      this.selectedCol = -1;
+      return;
+    }
+
+    if (!cell.isEmpty && cell.isFaceDown) {
+      this.signalr.flipCard(row, col);
+      return;
+    }
+
+    if (!cell.isEmpty && !cell.isFaceDown && cell.pieceColor === state.myColor) {
+      this.selectedRow = row;
+      this.selectedCol = col;
+    }
+  }
+
+  // ── 協議和局 ─────────────────────────────────────────────
+
+  proposeDraw(): void {
+    this.drawPending = true;
+    this.signalr.proposeDraw();
+  }
+
+  acceptDraw(): void {
+    this.drawProposed = false;
+    this.signalr.respondDraw(true);
+  }
+
+  declineDraw(): void {
+    this.drawProposed = false;
+    this.signalr.respondDraw(false);
+  }
+
+  get isTournament(): boolean { return !!this.state?.tournamentId; }
+
+  /** 爭霸賽：和局重新再戰／抽籤（條件由伺服器檢查）。 */
+  requestTournamentDraw(): void {
+    this.tournamentDraw = null;
+    this.signalr.tournamentDraw().catch(() => { /* 連線中斷時忽略 */ });
+  }
+
+  private goToBracket(id: string): void {
+    if (this.leaving) return;
+    this.leaving = true;
+    clearInterval(this.autoCloseTimer);
+    // 取代目前這筆紀錄，「上一頁」才不會又回到打完的棋局
+    this.router.navigate(['/tournament', id], { replaceUrl: true });
+  }
+
+  async backToLobby(): Promise<void> {
+    const tid = this.state?.tournamentId;
+    if (tid) {
+      // 對局已結束：回到對戰表；進行中離開（真人判投降淘汰、AI 觀戰結束賽事）則關閉爭霸賽分頁或回大廳
+      if (this.state?.status === GameStatus.Finished) { this.goToBracket(tid); return; }
+      if (!(await this.confirmLeave())) return;
+      await this.signalr.leaveTournament(tid).catch(() => { /* 連線中斷時忽略 */ });
+      if (isTournamentTab()) closeTabOrGoLobby(this.router);
+      else this.router.navigate(['/lobby']);
+      return;
+    }
+    // 由場地總覽另開的分頁：直接關閉（總覽頁仍開著）；無法關閉時才回大廳。進行中的對局由 confirmLeave() 處理
+    if (this.venueTab) {
+      if (!(await this.confirmLeave())) return;
+      clearInterval(this.autoCloseTimer);
+      closeTabOrGoLobby(this.router);
+      return;
+    }
+    this.router.navigate(['/lobby']);
+  }
+
+  get quickChats(): string[] { return this.content?.quickChats ?? []; }
+
+  /** 只有對戰中的真人玩家（非觀戰）可以送罐頭訊息。 */
+  get canQuickChat(): boolean {
+    return !!this.state && !this.state.isSpectator && this.state.status === GameStatus.InProgress
+      && this.quickChats.length > 0;
+  }
+
+  sendQuickChat(index: number): void {
+    this.quickChatOpen = false;
+    this.quickChatCooling = true;
+    this.signalr.sendQuickChat(index).catch(() => { /* 連線中斷時忽略 */ });
+    clearTimeout(this.quickChatTimer);
+    this.quickChatTimer = setTimeout(() => this.quickChatCooling = false, 3000);
+  }
+
+  /** 點清單以外的地方就收起罐頭訊息清單。 */
+  @HostListener('document:click')
+  closeQuickChat(): void { this.quickChatOpen = false; }
+
+  /** 最晚在「現在＋ms」顯示結算畫面（多次呼叫取最晚者，但不超過分出勝負後 6 秒）。 */
+  private scheduleGameOverReveal(ms: number): void {
+    if (this.gameOverShown) return;
+    const now = Date.now();
+    const cap = (this.gameOverAt || now) + GameBoardComponent.REVEAL_MAX_MS;
+    this.revealAt = Math.min(Math.max(this.revealAt, now + ms), cap);
+    if (!this.gameOverMsg) return;   // 台詞比 GameOver 先到：先記下時間，等 GameOver 再排程
+    clearTimeout(this.revealTimer);
+    this.revealTimer = setTimeout(() => {
+      this.gameOverShown = true;
+      this.startAutoClose();
+    }, Math.max(0, this.revealAt - now));
+  }
+
+  /** 結算畫面倒數：場地分頁時間到自動關閉；輸家的上訴按鈕也只在倒數內有效。 */
+  private startAutoClose(): void {
+    if (this.autoCloseTimer || this.appealPending || this.appealRequested || this.appealDeclined) return;
+    this.appealSeconds = GameBoardComponent.AUTO_CLOSE_SECONDS;
+    if (this.venueTab) this.autoCloseSeconds = this.appealSeconds;
+    this.autoCloseTimer = setInterval(() => {
+      this.appealSeconds--;
+      if (this.venueTab) this.autoCloseSeconds = this.appealSeconds;
+      if (this.appealSeconds > 0) return;
+      this.stopCountdown();
+      if (this.venueTab) closeTabOrGoLobby(this.router);
+    }, 1000);
+  }
+
+  private stopCountdown(): void {
+    clearInterval(this.autoCloseTimer);
+    this.autoCloseTimer = undefined;
+    if (!this.appealPending && !this.appealRequested) this.appealSeconds = 0;
+    this.autoCloseSeconds = 0;
+  }
+
+  /** 輸了且對手是（還在場的）對手，倒數內可以上訴。 */
+  get canAppeal(): boolean {
+    return this.gameOverType === 'lose' && !this.isSpectator && !this.state?.tournamentId && this.appealSeconds > 0
+      && !this.appealPending && !this.appealDeclined;
+  }
+
+  appeal(): void {
+    this.signalr.requestAppeal().catch(() => { /* 連線中斷時忽略 */ });
+  }
+
+  respondAppeal(accept: boolean): void {
+    this.appealRequested = false;
+    this.signalr.respondAppeal(accept).catch(() => { /* 連線中斷時忽略 */ });
+  }
+
+  /** 上訴成立：清掉上一局的結算與對局殘留，等待隨後的 GameStart 載入新盤面。 */
+  private resetForRematch(): void {
+    this.stopCountdown();
+    clearTimeout(this.revealTimer);
+    this.gameOverMsg = ''; this.gameOverType = ''; this.gameOverReason = '';
+    this.gameOverShown = false; this.gameOverAt = 0; this.revealAt = 0;
+    this.endLines = [];
+    this.appealSeconds = 0;
+    this.appealPending = this.appealRequested = this.appealDeclined = false;
+    this.capturedByMe = []; this.capturedByOpponent = [];
+    clearTimeout(this.ultimateBubble?.timer);
+    this.bubbles = {}; this.surrender = null; this.ultimate = null; this.ultimateSpeaker = null; this.shake = false;
+    this.moveAnim = null; this.flipAnimPos = null; this.captureAnimPos = null;
+    this.canProposeDraw = false; this.drawPending = false; this.drawProposed = false;
+    this.tournamentDraw = null;
+    this.selectedRow = this.selectedCol = -1;
+    this.showVenueIntro = true;
+    clearTimeout(this.introTimer);
+    this.introTimer = setTimeout(() => this.showVenueIntro = false, 3200);
+  }
+
+  /** 投降：以模態視窗確認，留在對局頁看結算。 */
+  async resign(): Promise<void> {
+    const ok = await this.confirmDialog.ask({
+      title: '投降',
+      message: this.isTournament ? '確定要投降嗎？投降即被淘汰，整個賽事就此結束。' : '確定要投降嗎？此局將判你落敗。',
+      okText: '投降', cancelText: '繼續對局', danger: true,
+    });
+    if (ok && this.state?.status === GameStatus.InProgress) this.signalr.leaveMatch();
+  }
+
+  /**
+   * 離開對局頁前（含瀏覽器「上一頁」）呼叫：進行中的對局離開即判投降，以模態視窗確認；
+   * 觀戰者離開則通知伺服器，沒人觀看的 AI 對局會結束並釋出場地。
+   * 路由的 canDeactivate 可直接等待回傳的 Promise。
+   */
+  async confirmLeave(): Promise<boolean> {
+    const s = this.state;
+    if (this.leaving || !s || s.status !== GameStatus.InProgress) return true;
+    if (!s.isSpectator) {
+      const ok = await this.confirmDialog.ask({
+        title: '離開對局',
+        message: s.tournamentId ? '對局進行中，離開將判你投降並被淘汰，賽事結束。確定要離開嗎？' : '對局進行中，離開將判你投降。確定要離開嗎？',
+        okText: '離開', cancelText: '留下', danger: true,
+      });
+      if (!ok) return false;
+    }
+    this.leaving = true;
+    this.signalr.leaveMatch();
+    return true;
+  }
+
+  private exitToLobby(notice: string): void {
+    this.leaving = true;
+    // 爭霸賽的對局已不在（例如結束後重新整理）：回對戰表，由賽事頁決定顯示最終結果或回大廳
+    const tid = this.signalr.tournamentSessionId;
+    if (tid) { this.router.navigate(['/tournament', tid], { replaceUrl: true }); return; }
+    this.router.navigate(['/lobby'], { state: { notice } });
+  }
+
+  // ── 自動縮放 ─────────────────────────────────────────────
+
+  private computeCellSize(): void {
+    // 窄螢幕（手機直向）縮小棋盤外圍留白，對應 scss 的 .board-wrapper padding
+    // 手機上 innerWidth 可能因頁面縮放而大於實際版面寬度，取較小者才不會把棋盤算得太寬
+    const vw = Math.min(window.innerWidth, document.documentElement.clientWidth || window.innerWidth);
+    const vh = Math.min(window.innerHeight, document.documentElement.clientHeight || window.innerHeight);
+    const padX = vw < NARROW_SCREEN ? 2 : 16;   // 左右留白（傾斜後棋盤上緣較窄，手機上兩側可貼近邊緣）
+    const padY = vw < NARROW_SCREEN ? 6 : 16;
+    // 橫向佔用：wrapper padding(2×pad) + board border(8) + board padding(2) + gap×7(7)
+    // 縱向佔用：header(≈52) + wrapper padding(2×pad) + board border(8) + board padding(2) + gap×3(3) + 吃子清單(標題列＋棋子 ≈60)
+    //          + 上下人物面板(2×62) + 面板間距(2×8) + 場地卡片(≈64＋間距 8)
+    const hUsed = 2 * padX + 17;
+    const vUsed = 2 * padY + 337;
+    const byW = Math.floor((vw - hUsed) / 8);
+    const byH = Math.floor((vh - vUsed) / 4);
+    // 下限 30：最窄的手機（約 320px 寬）也能放下 8 欄而不被裁切
+    this.cellSize = Math.min(Math.max(Math.min(byW, byH), 30), 78);
+  }
+
+  // ── 觸控拖曳輔助 ─────────────────────────────────────────
+
+  isTouchDragSource(row: number, col: number): boolean {
+    return this.touchDragging && this.touchStartRow === row && this.touchStartCol === col;
+  }
+
+  // ── 觸控事件 ─────────────────────────────────────────────
+
+  onTouchStart(e: TouchEvent, row: number, col: number): void {
+    if (e.touches.length !== 1) return;
+    const t = e.touches[0];
+    this.touchStartRow = row;
+    this.touchStartCol = col;
+    this.touchOriginX  = t.clientX;
+    this.touchOriginY  = t.clientY;
+    this.touchMoved    = false;
+    this.touchDragging = false;
+
+    // 預載幽靈資料
+    const cell = this.state?.board[row][col];
+    this.ghostFaceDown = cell?.isFaceDown ?? false;
+    this.ghostColor    = cell?.pieceColor ?? '';
+    this.ghostLabel    = this.ghostFaceDown
+      ? '？'
+      : (PIECE_LABELS[this.ghostColor]?.[cell?.pieceType ?? ''] ?? '');
+  }
+
+  onTouchMove(e: TouchEvent): void {
+    if (e.touches.length !== 1 || this.touchStartRow < 0) return;
+    const t = e.touches[0];
+    const dx = t.clientX - this.touchOriginX;
+    const dy = t.clientY - this.touchOriginY;
+
+    if (!this.touchMoved && Math.sqrt(dx * dx + dy * dy) >= 8) {
+      this.touchMoved    = true;
+      this.touchDragging = true;
+      this.dragRow       = this.touchStartRow;
+      this.dragCol       = this.touchStartCol;
+      this.selectedRow   = this.touchStartRow;
+      this.selectedCol   = this.touchStartCol;
+    }
+
+    if (this.touchDragging) {
+      e.preventDefault();  // 阻擋頁面捲動（需 non-passive listener）
+      this.ghostX = t.clientX;
+      this.ghostY = t.clientY;
+
+      // 找出手指下方的格子
+      const target = document.elementFromPoint(t.clientX, t.clientY)?.closest('[data-row]');
+      if (target) {
+        const r = parseInt(target.getAttribute('data-row') ?? '-1', 10);
+        const c = parseInt(target.getAttribute('data-col') ?? '-1', 10);
+        this.dragOverRow = (r >= 0) ? r : -1;
+        this.dragOverCol = (c >= 0) ? c : -1;
+      } else {
+        this.dragOverRow = this.dragOverCol = -1;
+      }
+    }
+  }
+
+  onTouchEnd(_e: TouchEvent): void {
+    const fromRow = this.touchStartRow;
+    const fromCol = this.touchStartCol;
+    const toRow   = this.dragOverRow;
+    const toCol   = this.dragOverCol;
+    const wasDrag = this.touchDragging;
+
+    // 清除觸控狀態
+    this.touchDragging = false;
+    this.touchMoved    = false;
+    this.touchStartRow = this.touchStartCol = -1;
+    this.dragRow = this.dragCol = -1;
+    this.dragOverRow = this.dragOverCol = -1;
+    this.selectedRow = this.selectedCol = -1;
+    this.ghostLabel  = '';
+
+    if (!wasDrag) {
+      // 視為點擊
+      this.onCellClick(fromRow, fromCol);
+    } else if (!this.ultimate && toRow >= 0 && !(toRow === fromRow && toCol === fromCol)) {
+      this.signalr.movePiece(fromRow, fromCol, toRow, toCol);
+    }
+  }
+
+  private showError(msg: string, duration = 3000): void {
+    this.errorMsg = msg;
+    clearTimeout(this.errorTimer);
+    if (duration > 0)
+      this.errorTimer = setTimeout(() => this.errorMsg = '', duration);
+  }
+}

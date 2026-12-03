@@ -1,0 +1,174 @@
+.admin-page {
+  min-height: 100vh;
+  background: #120800;
+  color: #f5deb3;
+  padding: 1rem 1.2rem 1.5rem;
+}
+
+.admin-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.8rem;
+  margin-bottom: 1rem;
+
+  h1 { font-size: 1.6rem; color: #d4a017; letter-spacing: 0.1em; }
+}
+
+.summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.85rem;
+
+  .stat {
+    padding: 0.2rem 0.7rem;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.08);
+    &.playing { background: #8b2020; color: #ffd8d8; }
+    &.waiting { background: #b8860b; color: #1a0a00; }
+  }
+
+  .live { opacity: 0.6; &.on { color: #6fdc6f; opacity: 1; } }
+}
+
+.error { color: #ff6b6b; margin-bottom: 1rem; }
+
+// 寬螢幕固定排成兩列，所有場地一次看完（欄數由場地數決定）
+.venue-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 0.8rem;
+
+  @media (min-width: 1400px) { grid-template-columns: repeat(var(--wide-cols, 5), 1fr); }
+}
+
+.venue {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  padding: 0.7rem;
+  border-radius: 10px;
+  background: var(--venue-bg);
+  border: 1px solid color-mix(in srgb, var(--venue-primary) 40%, transparent);
+  border-top: 4px solid var(--venue-primary);
+
+  &.Playing { box-shadow: 0 0 14px color-mix(in srgb, var(--venue-primary) 35%, transparent); }
+  &.Empty   { opacity: 0.6; }
+}
+
+.venue-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+
+  .venue-name { font-weight: bold; font-size: 1.05rem; color: var(--venue-primary); }
+  .badge {
+    font-size: 0.7rem;
+    padding: 0.1rem 0.5rem;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.1);
+  }
+}
+
+.Playing .badge { background: #8b2020; color: #ffd8d8; }
+.Waiting .badge { background: #b8860b; color: #1a0a00; }
+
+.players {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 30px;
+  font-size: 0.8rem;
+
+  .vs { opacity: 0.5; font-size: 0.7rem; }
+
+  .player {
+    display: flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.1rem 0.4rem 0.1rem 0.1rem;
+    border-radius: 999px;
+    border: 1px solid transparent;
+    min-width: 0;
+
+    &.turn   { border-color: var(--venue-primary); background: rgba(255, 255, 255, 0.06); }
+    &.winner { border-color: #ffd700; background: rgba(255, 215, 0, 0.15); }
+    &.offline { opacity: 0.45; }
+  }
+
+  .pname { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ai-tag {
+    font-size: 0.6rem;
+    padding: 0 0.3rem;
+    border-radius: 3px;
+    background: #3a5a8a;
+    color: #e6f0ff;
+  }
+
+  .pcolor {
+    font-size: 0.65rem;
+    padding: 0 0.25rem;
+    border-radius: 3px;
+    background: #111;
+    color: #ddd;
+    &.red { background: #b81c1c; color: #fff; }
+  }
+}
+
+// ── 縮小棋盤：寬度隨卡片縮放 ────────────────────────────────
+.mini-board {
+  container-type: inline-size;
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 2px;
+  padding: 2px;
+  background: #3a1e00;
+  border: 3px solid var(--venue-frame);
+  border-radius: 4px;
+
+  &.placeholder {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    aspect-ratio: 8 / 4;
+    background: rgba(0, 0, 0, 0.3);
+    border-style: dashed;
+    font-size: 0.8rem;
+    opacity: 0.6;
+  }
+}
+
+.mini-cell {
+  aspect-ratio: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #a07020;
+}
+
+.mini-piece {
+  width: 86%;
+  height: 86%;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 6.5cqw;
+  font-weight: 900;
+  line-height: 1;
+  background: #f5e2b0;
+  border: 1px solid #8b5e1a;
+
+  &.red   { color: #c41a1a; border-color: #b81c1c; }
+  &.black { color: #111; border-color: #111; }
+  &.down  { background: radial-gradient(circle at 38% 35%, #8a5a18, #4a2805); border-color: #2e1800; }
+}
+
+.venue-foot {
+  font-size: 0.78rem;
+  min-height: 1.1em;
+  opacity: 0.8;
+}

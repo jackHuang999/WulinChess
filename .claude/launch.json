@@ -1,0 +1,27 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "WulinChess",
+      "runtimeExecutable": "powershell",
+      "runtimeArgs": [
+        "-NoProfile",
+        "-Command",
+        "Set-Location 'D:\\Projects\\WulinChess\\publish'; .\\WulinChess.Api.exe"
+      ],
+      "port": 5000
+    },
+    {
+      "name": "WulinChess-dev",
+      "runtimeExecutable": "dotnet",
+      "runtimeArgs": [
+        "run",
+        "--project",
+        "backend/WulinChess.Api/WulinChess.Api.csproj",
+        "--urls",
+        "http://localhost:5055"
+      ],
+      "port": 5055
+    }
+  ]
+}

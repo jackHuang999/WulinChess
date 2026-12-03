@@ -1,0 +1,194 @@
+<div class="game-page"
+     [style.--venue-primary]="venue?.theme?.primary"
+     [style.--venue-bg]="venue?.theme?.background"
+     [style.--venue-frame]="venue?.theme?.boardFrame"
+     [style.--venue-image]="venueImage">
+  <app-game-info
+    [state]="state"
+    [spectating]="isSpectator"
+    [statusOverride]="spectatorStatus"
+    [errorMsg]="errorMsg"
+    [opponentDisconnected]="opponentDisconnected"
+    [reconnectSeconds]="reconnectSeconds"
+    (resign)="resign()"
+    [canProposeDraw]="canProposeDraw"
+    [drawPending]="drawPending"
+    [drawProposed]="drawProposed"
+    [tournamentDraw]="tournamentDraw"
+    (tournamentDrawClick)="requestTournamentDraw()"
+    [isTournament]="isTournament"
+    (backToLobby)="backToLobby()"
+    (proposeDraw)="proposeDraw()"
+    (acceptDraw)="acceptDraw()"
+    (declineDraw)="declineDraw()">
+  </app-game-info>
+
+  <!-- 第二列：場地卡片（與大廳的場地卡片相同風格），寬度與人物面板一致 -->
+  <div class="venue-card" *ngIf="venue as v"
+       [style.--cell-size.px]="cellSize"
+       [style.background-image]="venueCardImage">
+    <span class="venue-name">{{ v.name }}</span>
+    <p class="venue-desc">{{ v.description }}</p>
+  </div>
+
+  <div class="board-wrapper" [class.shake]="shake" [style.--cell-size.px]="cellSize">
+    <!-- 台詞氣泡一律放在棋盤外：對手的往上、自己的往下，不遮住棋子 -->
+    <app-player-panel *ngIf="state"
+      [label]="seatLabel(topPlayer)"
+      [character]="characterOf(topPlayer)"
+      [colorText]="colorTextOf(topPlayer)"
+      [active]="isActive(topPlayer)"
+      [bubble]="bubbleOf(topPlayer)"
+      [bubbleUltimate]="ultimateSpeaker === topPlayer?.connectionId"
+      [bubbleBelow]="false">
+    </app-player-panel>
+
+    <div class="board" *ngIf="state" (touchend)="onTouchEnd($event)">
+      <!-- 非我方回合半透明遮罩 -->
+      <div class="not-my-turn-overlay" *ngIf="isOpponentTurn"></div>
+      <!-- 開局場地氛圍 -->
+      <div class="venue-intro" *ngIf="showVenueIntro && venue as v">
+        <div class="intro-name">{{ v.name }}</div>
+        <div class="intro-line" *ngIf="v.openingLine">{{ v.openingLine }}</div>
+      </div>
+      <div class="board-row" *ngFor="let row of rows">
+        <div class="board-cell"
+          *ngFor="let col of cols"
+          [attr.data-row]="row"
+          [attr.data-col]="col"
+          [draggable]="isDraggable(row, col)"
+          [class.drag-over]="isDragTarget(row, col)"
+          [class.capture-anim]="isCaptureAnim(row, col)"
+          [class.move-dest]="isMoveDest(row, col)"
+          [class.move-source]="isMoveSource(row, col)"
+          [class.flip-anim]="isFlipAnim(row, col)"
+          [style.--mx]="isMoveDest(row, col) ? moveOffset('x') : null"
+          [style.--my]="isMoveDest(row, col) ? moveOffset('y') : null"
+          (click)="onCellClick(row, col)"
+          (dragstart)="onDragStart($event, row, col)"
+          (dragover)="onDragOver($event, row, col)"
+          (dragleave)="onDragLeave($event, row, col)"
+          (dragend)="onDragEnd()"
+          (drop)="onDrop($event, row, col)"
+          (touchstart)="onTouchStart($event, row, col)">
+          <app-chess-cell
+            [cell]="state.board[row][col]"
+            [isSelected]="isSelected(row, col)"
+            [isDragging]="isDragSource(row, col) || isTouchDragSource(row, col)">
+          </app-chess-cell>
+        </div>
+      </div>
+    </div>
+
+    <!-- 自己的人物卡（下方）＋罐頭訊息按鈕 -->
+    <div class="my-panel" *ngIf="state">
+    <app-player-panel
+      [label]="seatLabel(bottomPlayer)"
+      [character]="characterOf(bottomPlayer)"
+      [colorText]="colorTextOf(bottomPlayer)"
+      [active]="isActive(bottomPlayer)"
+      [bubble]="bubbleOf(bottomPlayer)"
+      [bubbleUltimate]="ultimateSpeaker === bottomPlayer?.connectionId"
+      [bubbleBelow]="true">
+    </app-player-panel>
+
+      <div class="quick-chat" *ngIf="canQuickChat" (click)="$event.stopPropagation()">
+        <button type="button" class="qc-btn" [disabled]="quickChatCooling"
+                [class.open]="quickChatOpen" (click)="quickChatOpen = !quickChatOpen"
+                title="送出罐頭訊息" aria-label="送出罐頭訊息">
+          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+            <path fill="currentColor" d="M4 4h16a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H9l-4.5 3.6A.5.5 0 0 1 3.7 20.2L4 17a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Zm3 6.2a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 0 0 0-2.6Zm5 0a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 0 0 0-2.6Zm5 0a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 0 0 0-2.6Z"/>
+          </svg>
+        </button>
+        <ul class="qc-list" *ngIf="quickChatOpen" role="menu">
+          <li *ngFor="let m of quickChats; let i = index">
+            <button type="button" role="menuitem" (click)="sendQuickChat(i)">{{ m }}</button>
+          </li>
+        </ul>
+      </div>
+    </div>
+
+    <!-- 觸控拖曳幽靈棋子 -->
+    <div class="touch-ghost"
+      *ngIf="touchDragging"
+      [style.left.px]="ghostX"
+      [style.top.px]="ghostY"
+      [class.red]="ghostColor === 'Red'"
+      [class.black]="ghostColor === 'Black'"
+      [class.face-down]="ghostFaceDown">
+      <span class="ghost-label"
+        [class.red]="ghostColor === 'Red'"
+        [class.black]="ghostColor === 'Black'">{{ ghostLabel }}</span>
+    </div>
+
+    <div class="waiting" *ngIf="!state">
+      <div class="spinner"></div>
+      <p>等待對局開始…</p>
+    </div>
+  </div>
+
+  <!-- 吃將帥：大絕招演出 -->
+  <div class="ultimate-overlay" *ngIf="ultimate as u" [attr.data-key]="u.key">
+    <div class="ult-flash"></div>
+    <div class="ult-content">
+      <app-avatar class="ult-avatar" [character]="u.character" [size]="96"></app-avatar>
+      <div class="ult-name">{{ u.character?.name }}</div>
+      <div class="ult-move" [style.--move-len]="u.moveLen">{{ u.move }}</div>
+      <div class="ult-rest" *ngIf="u.rest">{{ u.rest }}</div>
+    </div>
+  </div>
+
+  <!-- 投降：舉白旗 -->
+  <div class="ultimate-overlay surrender-overlay" *ngIf="surrender as sr" [attr.data-key]="sr.key">
+    <div class="ult-flash"></div>
+    <div class="ult-content">
+      <svg class="white-flag" viewBox="0 0 64 64" width="72" height="72" aria-hidden="true">
+        <rect x="10" y="4" width="4" height="56" rx="2" fill="#d9c39a"/>
+        <path d="M14 8 Q28 2 40 8 T62 8 V32 Q50 38 38 32 T14 32 Z" fill="#fff" stroke="#cfe9d0" stroke-width="1.5"/>
+      </svg>
+      <app-avatar class="ult-avatar" [character]="sr.character" [size]="84"></app-avatar>
+      <div class="ult-name">{{ sr.character?.name }}</div>
+      <div class="ult-move">自嘆不如　甘拜下風</div>
+    </div>
+  </div>
+
+  <!-- 勝負結果覆蓋層 -->
+  <div class="game-over-overlay"
+    *ngIf="gameOverMsg && gameOverShown && !ultimate && !surrender"
+    [class.win]="gameOverType === 'win'"
+    [class.lose]="gameOverType === 'lose'"
+    [class.draw]="gameOverType === 'draw'">
+    <div class="game-over-card">
+      <div class="game-over-text">{{ gameOverMsg }}</div>
+      <div class="game-over-reason" *ngIf="gameOverReason">{{ gameOverReason }}</div>
+      <div class="end-lines" *ngIf="endLines.length > 0">
+        <div class="end-line" *ngFor="let line of endLines">
+          <app-avatar [character]="line.character" [size]="36"></app-avatar>
+          <span><strong>{{ line.character?.name }}</strong>：「{{ line.text }}」</span>
+        </div>
+      </div>
+      <div class="appeal-box" *ngIf="appealRequested">
+        <div class="appeal-text">對手不服氣，要求再戰一場，是否同意？</div>
+        <button class="btn-appeal" (click)="respondAppeal(true)">同意再戰</button>
+        <button class="btn-appeal-no" (click)="respondAppeal(false)">拒絕</button>
+      </div>
+      <div class="appeal-wait" *ngIf="appealPending">已提出上訴，等待對手回應…</div>
+      <div class="appeal-wait" *ngIf="appealDeclined">對手不同意再戰，對局結束</div>
+      <button class="btn-appeal" *ngIf="canAppeal" (click)="appeal()">我不服氣（上訴再戰一場）</button>
+      <button class="btn-back-big" *ngIf="!appealRequested && !appealDeclined" (click)="backToLobby()">{{ isTournament ? '繼續前進' : (venueTab ? '關閉分頁' : '返回大廳') }}</button>
+      <div class="auto-close" *ngIf="venueTab && autoCloseSeconds > 0">{{ autoCloseSeconds }} 秒後自動關閉分頁</div>
+    </div>
+  </div>
+
+  <!-- 我吃掉的棋子（棋盤下方） -->
+  <!-- 吃子清單：一開始就佔好位置（空的時候隱藏內容），第一次吃子時棋盤與人物卡不會被擠得跳動 -->
+  <div class="captured-tray" *ngIf="state" [class.empty]="capturedByMe.length === 0">
+    <span class="tray-label">吃子</span>
+    <div class="mini-piece"
+         *ngFor="let p of capturedByMe"
+         [class.red]="p.pieceColor === 'Red'"
+         [class.black]="p.pieceColor === 'Black'">
+      {{ getCapturedLabel(p.pieceType, p.pieceColor) }}
+    </div>
+  </div>
+</div>

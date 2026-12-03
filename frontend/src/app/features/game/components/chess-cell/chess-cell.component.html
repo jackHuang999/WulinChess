@@ -1,0 +1,10 @@
+<div class="cell"
+  [class.empty]="cell.isEmpty"
+  [class.face-down]="!cell.isEmpty && cell.isFaceDown"
+  [class.red]="cell.pieceColor === 'Red'"
+  [class.black]="cell.pieceColor === 'Black'"
+  [class.selected]="isSelected"
+  [class.highlighted]="isHighlighted"
+  [class.is-dragging]="isDragging">
+  <span class="piece-label">{{ label }}</span>
+</div>

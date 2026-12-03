@@ -1,0 +1,23 @@
+# .NET
+backend/**/bin/
+backend/**/obj/
+# Angular build 輸出（勿提交）
+backend/**/wwwroot/
+
+# Angular
+frontend/node_modules/
+frontend/dist/
+
+# 發布輸出
+publish/
+
+# 系統檔
+.DS_Store
+Thumbs.db
+
+# 本機設定
+.claude/settings.local.json
+backend/**/.vs/
+*.user
+__pycache__/
+frontend/.angular/

@@ -1,0 +1,705 @@
+.game-page {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  // 固定為可見畫面高度，不出現垂直捲軸：手機上 100vh 含網址列下方區域，比實際畫面高，
+  // 會在吃子清單出現時擠出捲軸、把最上方的資訊列推出畫面。dvh＝扣掉瀏覽器工具列後的實際高度
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+  background-color: var(--venue-bg, #1a0a00);
+  color: #f5deb3;
+
+  // 場地背景：柔焦＋壓暗，像景深一樣襯托棋盤，也淡化低解析度圖片放大後的顆粒
+  &::before {
+    content: '';
+    position: fixed;
+    inset: -16px;
+    z-index: -1;
+    background: var(--venue-image, none) center / cover no-repeat;
+    filter: blur(3px) brightness(0.45) saturate(1.1);
+    pointer-events: none;
+  }
+}
+
+.board-wrapper {
+  flex: 1;
+  min-height: 0;   // 空間不足時可縮小，不把頁面撐高
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 1rem;
+
+  // 手機直向：縮小左右留白讓 8 欄棋盤放得下（與 game-board.component.ts 的 NARROW_SCREEN 一致）
+  @media (max-width: 499.98px) { padding: 6px 2px; }
+}
+
+// ── 場地卡片（第二列）：同大廳場地卡片的風格 ───────────────────
+.venue-card {
+  align-self: center;
+  width: calc(100% - 12px);
+  margin-top: 6px;
+  max-width: calc(var(--cell-size, 78px) * 8 + 40px);   // 與人物面板同寬
+  padding: 0.55rem 0.9rem;
+  border-radius: 10px;
+  border: 1px solid var(--venue-primary, #d4a017);
+  border-left-width: 5px;
+  background-color: var(--venue-bg, #2d1a00);
+  background-size: cover;
+  background-position: center;
+
+  .venue-name {
+    display: block;
+    font-size: 1.45rem;
+    font-weight: 900;
+    letter-spacing: 0.05em;
+    line-height: 1.2;
+    color: var(--venue-primary, #d4a017);
+    text-shadow:
+      -1.5px -1.5px 0 #000, 1.5px -1.5px 0 #000, -1.5px 1.5px 0 #000, 1.5px 1.5px 0 #000,
+      0 -1.5px 0 #000, 0 1.5px 0 #000, -1.5px 0 0 #000, 1.5px 0 0 #000,
+      0 2px 6px rgba(0, 0, 0, 0.9);
+  }
+
+  .venue-desc {
+    margin: 0.2rem 0 0;
+    font-size: 0.92rem;
+    line-height: 1.4;
+    color: #fff4dc;
+    text-shadow: 0 1px 2px #000, 0 0 4px #000, 0 0 8px rgba(0, 0, 0, 0.85);
+  }
+}
+
+// ── 棋盤外框 ────────────────────────────────────────────────
+.board {
+  display: inline-flex;
+  flex-direction: column;
+  position: relative;   // 供 overlay 定位
+
+  // 格線顏色由背景透出（gap 即格線）
+  background: #3a1e00;
+  gap: 1px;            // 橫向格線寬度（細格線讓格子與棋子更大）
+
+  padding: 1px;        // 外邊框同格線寬
+  border: 4px solid var(--venue-frame, #2a1400);
+  border-radius: 6px;
+
+  // 玩家視角的立體感：以下緣為軸往後傾，靠近自己（玩家A）的下緣較寬、對手那側的上緣較窄。
+  // 視距隨格子大小等比例，手機與電腦的梯形比例一致（上緣約為下緣的 87%）
+  // scaleY(1.235)：傾斜角度不變，先在棋盤平面上拉長再傾斜，讓棋盤視覺高度比單純傾斜時高（傾斜 20 度時約 318px＠格子 78px）
+  transform: perspective(calc(var(--cell-size, 78px) * 10)) rotateX(20deg) scaleY(1.235);
+  transform-origin: 50% 100%;
+  // 傾斜後視覺高度比版面高度少，往上拉回，避免與上方對手面板之間留下空白
+  margin-top: calc(var(--cell-size, 78px) * -0.06);
+
+  // 棋盤立體感
+  box-shadow:
+    0 0 0 2px color-mix(in srgb, var(--venue-primary, #c88c28) 45%, transparent),   // 場地色光暈
+    0 8px 24px rgba(0, 0, 0, 0.65),        // 主陰影
+    inset 0 1px 3px rgba(255, 200, 80, 0.15);
+}
+
+// ── 每一列 ──────────────────────────────────────────────────
+.board-row {
+  display: flex;
+  gap: 1px;            // 縱向格線寬度
+}
+
+// ── 每格（棋格底板）────────────────────────────────────────
+.board-cell {
+  width: var(--cell-size, 78px);
+  height: var(--cell-size, 78px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  position: relative;   // 供 capture-anim::after 定位用
+
+  // 木質格底色
+  background: radial-gradient(ellipse at 40% 35%, #c49230, #a07020 70%, #8a5e18);
+
+  // 拖曳懸停高亮
+  &.drag-over {
+    background: radial-gradient(ellipse at 40% 35%, #ffe590, #d4a830 70%, #a07020);
+    outline: 2px dashed rgba(255, 210, 50, 0.85);
+    outline-offset: -3px;
+  }
+
+  // 吃子爆炸動畫
+  &.capture-anim::after {
+    content: '';
+    position: absolute;
+    inset: 12%;
+    border-radius: 50%;
+    pointer-events: none;
+    z-index: 20;
+    background: radial-gradient(circle,
+      rgba(255, 248, 120, 0.95) 0%,
+      rgba(255, 140, 0,  0.85) 40%,
+      rgba(220, 40,  0,  0.45) 68%,
+      transparent 100%);
+    box-shadow: 0 0 18px rgba(255, 180, 0, 0.7);
+    animation: capture-burst 0.55s ease-out forwards;
+  }
+}
+
+// 移動軌跡：棋子從來源格滑入，來源格留下淡淡的光暈
+.board-cell {
+  app-chess-cell { display: block; }
+
+  &.move-dest {
+    z-index: 15;
+    app-chess-cell { animation: piece-slide 0.4s ease-out; }
+  }
+  &.move-source::before {
+    content: '';
+    position: absolute;
+    inset: 8%;
+    border-radius: 50%;
+    pointer-events: none;
+    background: radial-gradient(circle, rgba(255, 230, 120, 0.55), rgba(255, 200, 60, 0.15) 70%, transparent);
+    animation: trail-fade 0.9s ease-out forwards;
+  }
+  // 翻牌：沿垂直軸翻轉，並閃一下金光
+  &.flip-anim {
+    z-index: 15;
+    app-chess-cell { animation: piece-flip 0.5s ease-out; }
+    &::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      box-shadow: inset 0 0 0 3px rgba(255, 225, 100, 0.9), 0 0 14px rgba(255, 210, 80, 0.8);
+      animation: trail-fade 0.9s ease-out forwards;
+    }
+  }
+}
+
+@keyframes piece-slide {
+  from { transform: translate(var(--mx, 0), var(--my, 0)); }
+  to   { transform: translate(0, 0); }
+}
+@keyframes piece-flip {
+  0%   { transform: perspective(300px) rotateY(90deg) scale(1.15); }
+  100% { transform: perspective(300px) rotateY(0) scale(1); }
+}
+@keyframes trail-fade {
+  from { opacity: 1; }
+  to   { opacity: 0; }
+}
+
+@keyframes capture-burst {
+  0%   { transform: scale(0.15); opacity: 1; }
+  55%  { transform: scale(1.7);  opacity: 0.85; }
+  100% { transform: scale(3);    opacity: 0; }
+}
+
+// ── 等待畫面 ────────────────────────────────────────────────
+.waiting {
+  text-align: center;
+
+  .spinner {
+    width: 48px;
+    height: 48px;
+    border: 5px solid rgba(212, 160, 23, 0.3);
+    border-top-color: #d4a017;
+    border-radius: 50%;
+    animation: spin 1s linear infinite;
+    margin: 0 auto 1rem;
+  }
+
+  p { font-size: 1.2rem; opacity: 0.7; }
+}
+
+@keyframes spin { to { transform: rotate(360deg); } }
+
+// ── 非我方回合遮罩 ──────────────────────────────────────────
+.not-my-turn-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.30);
+  z-index: 10;
+  pointer-events: none;
+  border-radius: 3px;
+}
+
+// ── 開局場地氛圍 ─────────────────────────────────────────────
+.venue-intro {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border-radius: 3px;
+  background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.78), rgba(0, 0, 0, 0.45) 70%);
+  animation: intro-fade 3.2s ease-in-out forwards;
+
+  .intro-name {
+    font-size: calc(var(--cell-size, 78px) * 0.55);
+    font-weight: 900;
+    letter-spacing: 0.3em;
+    color: var(--venue-primary, #d4a017);
+    text-shadow: 0 0 18px color-mix(in srgb, var(--venue-primary, #d4a017) 70%, transparent);
+  }
+
+  .intro-line {
+    font-size: calc(var(--cell-size, 78px) * 0.3);
+    letter-spacing: 0.2em;
+    color: #fff3d0;
+  }
+}
+
+@keyframes intro-fade {
+  0%   { opacity: 0; transform: scale(0.96); }
+  15%  { opacity: 1; transform: scale(1); }
+  75%  { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+// ── 被吃棋子托盤 ─────────────────────────────────────────────
+.captured-tray {
+  flex-shrink: 0;
+  // 預留「吃子」標題列＋一排棋子的高度：上 6 + 標題 16 + 棋子 22 + 下 10 = 54（與實際內容一致，第一次吃子時不會跳動）
+  min-height: 54px;
+  align-content: flex-start;
+  &.empty { visibility: hidden; }
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0;                    // 棋子之間不留間距，盡量一列排完（最多 16 顆）
+  padding: 6px 6px 10px;
+  justify-content: center;
+
+  // 「吃子」自成一列，放在棋子上方，不與棋子擠在同一列
+  .tray-label {
+    flex-basis: 100%;
+    text-align: center;
+    height: 16px;
+    line-height: 16px;
+    font-size: 0.72rem;
+    color: rgba(245, 222, 179, 0.45);
+    letter-spacing: 0.05em;
+  }
+}
+
+// 吃子清單的小棋子：22px，字體大小不變
+.mini-piece {
+  flex-shrink: 0;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.78rem;
+  font-weight: 900;
+  user-select: none;
+  background: radial-gradient(circle at 38% 35%, #fffde8, #f0d898 55%, #d4a830 100%);
+  border: 1px solid #8b5e1a;
+  box-shadow:
+    inset 0 2px 3px rgba(0, 0, 0, 0.12),
+    0 2px 5px rgba(0, 0, 0, 0.5);
+
+  &.red {
+    border-color: #b81c1c;
+    color: #c41a1a;
+  }
+
+  &.black {
+    border-color: #0e0f0e;
+    color: #0e0f0e;
+  }
+}
+
+// ── 勝負結果覆蓋層 ───────────────────────────────────────────
+.game-over-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.55);
+  animation: go-fade-in 0.25s ease-out;
+
+  .game-over-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1.6rem;
+    padding: 2.2rem clamp(1rem, 6vw, 3.6rem);   // 手機上左右留白縮小
+    max-width: calc(100vw - 16px);
+    border-radius: 2rem;
+    background: rgba(40, 22, 4, 0.94);
+    border: 3px solid #d4a017;
+    box-shadow:
+      0 0 48px rgba(200, 160, 0, 0.5),
+      0 24px 64px rgba(0, 0, 0, 0.85);
+    animation: go-pop-in 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+  }
+
+  &.win .game-over-card {
+    background: rgba(14, 38, 10, 0.94);
+    border-color: #4fc84f;
+    box-shadow: 0 0 48px rgba(79, 200, 79, 0.6), 0 24px 64px rgba(0, 0, 0, 0.85);
+  }
+
+  &.lose .game-over-card {
+    background: rgba(50, 8, 8, 0.94);
+    border-color: #ff4040;
+    box-shadow: 0 0 48px rgba(255, 60, 60, 0.6), 0 24px 64px rgba(0, 0, 0, 0.85);
+  }
+
+  // 結果標題（如「🏆 周伯通 獲勝」）：字體隨螢幕寬度縮小並保持一行，人名不會被拆到兩行
+  .game-over-text {
+    font-size: min(3.6rem, 9vw);
+    white-space: nowrap;
+    font-weight: 900;
+    letter-spacing: 0.06em;
+    color: #ffe066;
+    text-shadow:
+      0 0 28px rgba(255, 220, 50, 0.7),
+      0 3px 6px rgba(0, 0, 0, 0.6);
+  }
+
+  .game-over-reason {
+    margin-top: -1rem;
+    font-size: 0.95rem;
+    opacity: 0.75;
+  }
+
+  .end-lines {
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+    max-width: 420px;
+  }
+
+  .end-line {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    font-size: 0.95rem;
+    line-height: 1.4;
+  }
+
+  &.win  .game-over-text { color: #7fff5a; text-shadow: 0 0 28px rgba(100, 255, 80, 0.7), 0 3px 6px rgba(0, 0, 0, 0.6); }
+  &.lose .game-over-text { color: #ff8080; text-shadow: 0 0 28px rgba(255, 80, 80, 0.7), 0 3px 6px rgba(0, 0, 0, 0.6); }
+
+  .btn-back-big {
+    padding: .65rem 2.2rem;
+    background: #8b5e1a;
+    color: #f5deb3;
+    border: none;
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 1.1rem;
+    transition: background 0.15s;
+    &:hover { background: #a07020; }
+  }
+
+  .auto-close {
+    margin-top: .6rem;
+    font-size: .85rem;
+    opacity: .7;
+  }
+}
+
+@keyframes go-pop-in {
+  0%   { transform: scale(0.05); opacity: 0; }
+  65%  { transform: scale(1.06); opacity: 1; }
+  100% { transform: scale(1);    opacity: 1; }
+}
+
+@keyframes go-fade-in {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+// ── 觸控拖曳幽靈棋子 ─────────────────────────────────────────
+.touch-ghost {
+  position: fixed;
+  width: var(--cell-size, 78px);
+  height: var(--cell-size, 78px);
+  border-radius: 50%;
+  pointer-events: none;
+  z-index: 1000;
+  opacity: 0.85;
+  transform: translate(-50%, -50%);
+  background: radial-gradient(circle at 38% 35%, #fffde8, #f0d898 55%, #d4a830 100%);
+  border: 4px solid #8b5e1a;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.6), 0 0 0 2px rgba(255, 220, 120, 0.5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  &.red   { border-color: #b81c1c; }
+  &.black { border-color: #0e0f0e; }
+  &.face-down {
+    background: radial-gradient(circle at 38% 35%, #8a5a18, #5a3205 60%, #2e1800);
+    border-color: #2e1800;
+  }
+
+  .ghost-label {
+    font-size: calc(var(--cell-size, 78px) * 0.41);
+    font-weight: 900;
+    line-height: 1;
+    &.red   { color: #c41a1a; }
+    &.black { color: #0e0f0e; }
+    &:not(.red):not(.black) { color: #e8a820; }
+  }
+}
+
+// ── 吃將帥：大絕招演出 ──────────────────────────────────────
+// 全畫面暗場＋場地色光爆，頭像滑入、招式名從巨大模糊重重砸下，約 2.6 秒後淡出
+.ultimate-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 150;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  background: rgba(0, 0, 0, 0.62);
+  animation: ult-overlay 2.6s ease-out forwards;
+
+  .ult-flash {
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(circle at 50% 50%,
+      rgba(255, 255, 255, 0.95) 0%,
+      color-mix(in srgb, var(--venue-primary, #ffd24a) 80%, transparent) 18%,
+      transparent 60%);
+    animation: ult-flash 0.7s ease-out forwards;
+  }
+
+  .ult-content {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0 1rem;
+    text-align: center;
+  }
+
+  .ult-avatar {
+    filter: drop-shadow(0 0 18px color-mix(in srgb, var(--venue-primary, #ffd24a) 90%, transparent));
+    animation: ult-avatar 0.5s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+  }
+
+  .ult-name {
+    font-size: 1.1rem;
+    letter-spacing: 0.4em;
+    color: #fff4dc;
+    text-shadow: 0 2px 6px #000;
+    animation: ult-fade-in 0.4s 0.15s both;
+  }
+
+  // 招式名：巨大的實心亮金字＋黑色描邊＋金色光暈。
+  // 不用漸層裁切字（background-clip: text）：手機瀏覽器搭配 filter 時會變成中空、暗淡
+  .ult-move {
+    // 依字數縮放，長招式名也不會超出畫面
+    font-size: min(4.2rem, calc(84vw / var(--move-len, 5)));
+    font-weight: 900;
+    letter-spacing: 0.08em;
+    line-height: 1.15;
+    white-space: nowrap;
+    color: #ffe14d;
+    text-shadow:
+      -2px -2px 0 #3a1500, 2px -2px 0 #3a1500, -2px 2px 0 #3a1500, 2px 2px 0 #3a1500,
+      0 -2px 0 #3a1500, 0 2px 0 #3a1500, -2px 0 0 #3a1500, 2px 0 0 #3a1500,
+      0 0 14px rgba(255, 210, 40, 0.95),
+      0 0 32px rgba(255, 170, 20, 0.8),
+      0 6px 10px rgba(0, 0, 0, 0.9);
+    animation: ult-slam 0.55s 0.2s cubic-bezier(0.3, 1.6, 0.5, 1) both;
+  }
+
+  .ult-rest {
+    font-size: min(1.6rem, 6vw);
+    font-weight: 900;
+    letter-spacing: 0.15em;
+    color: #fff4dc;
+    text-shadow:
+      -1.5px -1.5px 0 #000, 1.5px -1.5px 0 #000, -1.5px 1.5px 0 #000, 1.5px 1.5px 0 #000,
+      0 0 14px rgba(255, 210, 74, 0.9);
+    animation: ult-fade-in 0.4s 0.6s both;
+  }
+}
+
+// 棋盤震動（招式命中瞬間）
+.board-wrapper.shake {
+  animation: ult-shake 0.5s 0.3s ease-in-out both;
+}
+
+@keyframes ult-overlay {
+  0%   { opacity: 0; }
+  8%   { opacity: 1; }
+  80%  { opacity: 1; }
+  100% { opacity: 0; }
+}
+@keyframes ult-flash {
+  0%   { opacity: 0; transform: scale(0.3); }
+  30%  { opacity: 1; }
+  100% { opacity: 0; transform: scale(1.6); }
+}
+@keyframes ult-avatar {
+  from { opacity: 0; transform: translateX(-60px) scale(0.6); }
+  to   { opacity: 1; transform: none; }
+}
+@keyframes ult-slam {
+  0%   { opacity: 0; transform: scale(3.2); filter: blur(8px); }
+  60%  { opacity: 1; transform: scale(0.92); filter: blur(0); }
+  100% { opacity: 1; transform: scale(1); }
+}
+@keyframes ult-fade-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to   { opacity: 1; transform: none; }
+}
+@keyframes ult-shake {
+  0%, 100% { transform: none; }
+  15% { transform: translate(-8px, 4px); }
+  30% { transform: translate(7px, -5px); }
+  45% { transform: translate(-6px, -3px); }
+  60% { transform: translate(5px, 4px); }
+  75% { transform: translate(-3px, 2px); }
+}
+
+// ── 罐頭訊息（自己的人物卡下方）────────────────────────────────
+.my-panel {
+  position: relative;
+  width: 100%;
+  max-width: calc(var(--cell-size, 78px) * 8 + 40px);   // 與人物面板同寬
+}
+
+// 自己的台詞泡泡往下顯示時，右側讓出罐頭訊息按鈕的位置，不會被按鈕蓋住
+.my-panel ::ng-deep .bubble.below {
+  max-width: calc(100% - 3.9rem - 56px);
+}
+
+.quick-chat {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 6px;
+  z-index: 60;
+}
+
+.qc-btn {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: 1px solid #d6eeff;
+  background: linear-gradient(180deg, #cdeaff 0%, #8fcaf6 100%);
+  color: #0b2a45;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 2px 0 #4a8fc4, 0 2px 6px rgba(0, 0, 0, 0.4);
+  transition: transform 0.15s, box-shadow 0.15s, opacity 0.15s;
+
+  &:hover:not(:disabled), &.open {
+    transform: translateY(-2px);
+    box-shadow: 0 4px 0 #4a8fc4, 0 6px 14px rgba(90, 170, 240, 0.45);
+  }
+  &:disabled { opacity: 0.45; cursor: not-allowed; }
+}
+
+// 罐頭訊息清單：從按鈕往上展開
+.qc-list {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 8px);
+  width: min(300px, calc(100vw - 24px));
+  max-height: 60vh;
+  overflow-y: auto;
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  border-radius: 12px;
+  background: #2d1a00;
+  border: 2px solid #d4a017;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.75);
+  animation: qc-pop 0.15s ease-out;
+
+  button {
+    display: block;
+    width: 100%;
+    padding: 0.55rem 0.7rem;
+    border: none;
+    border-radius: 8px;
+    background: transparent;
+    color: #f5deb3;
+    font: inherit;
+    font-size: 0.95rem;
+    text-align: left;
+    cursor: pointer;
+    &:hover, &:focus-visible { background: #4a3414; color: #ffe08a; outline: none; }
+  }
+  li + li { border-top: 1px solid rgba(212, 160, 23, 0.15); }
+}
+
+@keyframes qc-pop {
+  from { opacity: 0; transform: translateY(6px); }
+  to   { opacity: 1; transform: none; }
+}
+
+
+// ── 上訴再戰 ────────────────────────────────────────────────
+.appeal-box, .appeal-wait {
+  margin: 10px 0 6px;
+  color: #f5deb3;
+  font-size: 0.95rem;
+}
+.appeal-text { margin-bottom: 8px; }
+.btn-appeal, .btn-appeal-no {
+  margin: 4px 6px;
+  padding: 8px 18px;
+  border-radius: 8px;
+  font-weight: 700;
+  cursor: pointer;
+  border: 1px solid #8b5e1a;
+  background: linear-gradient(#d4a830, #a07020);
+  color: #2a1400;
+}
+.btn-appeal-no {
+  background: rgba(0, 0, 0, 0.35);
+  color: #f5deb3;
+}
+
+// ── 投降：舉白旗（沿用大絕招演出，改為綠色系、字較小）──────────
+.surrender-overlay {
+  .ult-flash {
+    background: radial-gradient(circle at 50% 50%,
+      rgba(235, 255, 235, 0.9) 0%, rgba(90, 200, 120, 0.6) 18%, transparent 60%);
+  }
+  .ult-avatar { filter: drop-shadow(0 0 16px rgba(90, 210, 130, 0.9)); }
+  .ult-name { color: #e2f7e4; }
+  .white-flag {
+    filter: drop-shadow(0 0 10px rgba(120, 230, 150, 0.9));
+    transform-origin: 14% 100%;
+    animation: flag-wave 0.9s ease-in-out infinite alternate, ult-fade-in 0.4s both;
+  }
+  .ult-move {
+    font-size: min(2.4rem, 8vw);
+    letter-spacing: 0.12em;
+    color: #7dffa0;
+    text-shadow:
+      -2px -2px 0 #05301a, 2px -2px 0 #05301a, -2px 2px 0 #05301a, 2px 2px 0 #05301a,
+      0 -2px 0 #05301a, 0 2px 0 #05301a, -2px 0 0 #05301a, 2px 0 0 #05301a,
+      0 0 14px rgba(90, 230, 130, 0.95),
+      0 0 30px rgba(40, 190, 90, 0.8),
+      0 6px 10px rgba(0, 0, 0, 0.9);
+  }
+}
+@keyframes flag-wave {
+  from { transform: rotate(-6deg); }
+  to   { transform: rotate(6deg); }
+}

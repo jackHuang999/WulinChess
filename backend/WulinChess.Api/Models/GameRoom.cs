@@ -1,0 +1,55 @@
+using WulinChess.Api.Models.Enums;
+
+namespace WulinChess.Api.Models;
+
+public record MoveRecord(string ConnectionId, int FromRow, int FromCol, int ToRow, int ToCol);
+
+/// <summary>一個場地上的一局；RoomId 即場地 id（一個場地同時只有一局）。Players[0] 為玩家 A、[1] 為玩家 B。</summary>
+public class GameRoom
+{
+    public string RoomId { get; set; } = string.Empty;
+    public string VenueId { get; set; } = string.Empty;
+    public List<Player> Players { get; set; } = new();
+    public Piece?[,] Board { get; set; } = new Piece[4, 8];
+    public string? CurrentTurnConnectionId { get; set; }
+    public GameStatus Status { get; set; } = GameStatus.Waiting;
+    public DateTime LastActivityAt { get; set; } = DateTime.UtcNow;
+    public string? WinnerId { get; set; }
+
+    /// <summary>觀戰者連線（AI 對 AI 時的建立者）。</summary>
+    public HashSet<string> Spectators { get; } = new();
+    /// <summary>本局已說過「快輸了」台詞的玩家（每人只說一次）。</summary>
+    public HashSet<string> NearDefeatSaid { get; } = new();
+    /// <summary>斷線中的觀戰者（連線 ID → 斷線時間）。保留期間仍留在 Spectators，重新整理頁面可接回觀戰。</summary>
+    public Dictionary<string, DateTime> DisconnectedSpectators { get; } = new();
+    /// <summary>目前仍連線中的觀戰者人數（不含保留中的斷線觀戰者）。</summary>
+    public int ConnectedSpectatorCount => Spectators.Count(s => !DisconnectedSpectators.ContainsKey(s));
+
+    // 長追追蹤（保留最後 10 步移動）
+    public List<MoveRecord> MoveHistory { get; set; } = new();
+
+    // 連續無意義走位計數（翻牌或吃子時歸零）
+    public int IdleMoveCount { get; set; } = 0;
+
+    // 協議和局狀態（記錄提議方 ConnectionId；null 表示無提議中）
+    public string? DrawProposerConnectionId { get; set; }
+
+    /// <summary>提出上訴（要求再戰）的輸家連線 ID；null 表示沒有等待回應的上訴。</summary>
+    public string? AppealerConnectionId { get; set; }
+
+    /// <summary>所屬的爭霸賽 ID；null 表示一般場地對局。賽事對局不佔用場地，RoomId 為獨立 ID。</summary>
+    public string? TournamentId { get; set; }
+    /// <summary>賽事中這場是第幾次開打（1～3，和局會換邊重打）。</summary>
+    public int TournamentAttempt { get; set; } = 1;
+
+    public bool HasAi =>Players.Any(p => p.IsAi);
+
+    /// <summary>還有人在看這局：連線中的真人玩家或觀戰者。</summary>
+    public bool HasWatcher => Spectators.Count > 0 || Players.Any(p => p.IsHuman && p.IsConnected);
+
+    public Player? CurrentPlayer =>
+        Players.FirstOrDefault(p => p.ConnectionId == CurrentTurnConnectionId);
+
+    public Player? GetOpponent(string connectionId) =>
+        Players.FirstOrDefault(p => p.ConnectionId != connectionId);
+}

@@ -1,0 +1,121 @@
+:host {
+  display: block;
+  width: 100%;
+  max-width: calc(var(--cell-size, 78px) * 8 + 40px);
+}
+
+.player-panel {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  padding: 0.35rem 0.8rem;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  transition: border-color 0.2s, box-shadow 0.2s;
+
+  &.active {
+    border-color: var(--venue-primary, #d4a017);
+    box-shadow: 0 0 12px color-mix(in srgb, var(--venue-primary, #d4a017) 40%, transparent);
+  }
+}
+
+.info {
+  flex: 1;
+  min-width: 0;
+
+  .name-row { display: flex; align-items: baseline; gap: 0.5rem; }
+  .name { font-size: 1.22rem; font-weight: bold; }
+  .tag { font-size: 0.81rem; opacity: 0.55; }
+  // 用半透明文字色而非 opacity，後面的陣營小棋子才能維持原本鮮明的顏色
+  .meta { font-size: 0.87rem; color: rgba(245, 222, 179, 0.7); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+}
+
+// 陣營標示：紅方／黑方文字後的平面小棋子（與吃子清單同風格），一眼分辨顏色
+.side-piece {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.45em;
+  height: 1.45em;
+  margin-left: 0.3em;
+  vertical-align: middle;
+  border-radius: 50%;
+  border: 1px solid;
+  background: radial-gradient(circle at 38% 35%, #fffde8, #f0d898 55%, #d4a830 100%);
+  font-size: 0.95em;
+  font-weight: 900;
+  line-height: 1;
+
+  &.red   { border-color: #b81c1c; color: #c41a1a; }
+  &.black { border-color: #0e0f0e; color: #0e0f0e; }
+}
+
+.turn {
+  font-size: 0.87rem;
+  color: var(--venue-primary, #d4a017);
+  font-weight: bold;
+}
+
+// ── 台詞氣泡 ────────────────────────────────────────────────
+.bubble {
+  position: absolute;
+  left: 3.9rem;   // 對齊頭像右側
+  bottom: calc(100% + 8px);
+  z-index: 50;
+  max-width: min(360px, 86%);   // 字放大後放寬，避免多換行
+  padding: 0.5rem 0.8rem;
+  border-radius: 12px;
+  background: #fff8e6;
+  color: #2d1a00;
+  font-size: 1.09rem;   // 原 0.95rem 加大 15%
+  line-height: 1.4;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55);
+  animation: bubble-pop 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+
+  // 尚未打出的字：透明佔位
+  .rest { color: transparent; }
+
+  // 指向頭像的小三角
+  &::after {
+    content: '';
+    position: absolute;
+    left: 14px;
+    top: 100%;
+    border: 7px solid transparent;
+    border-top-color: #fff8e6;
+  }
+
+  // 大絕招台詞：金色底、發光脈動、粗體
+  &.ultimate {
+    background: linear-gradient(135deg, #fff3b0, #ffd24a 55%, #f0a818);
+    color: #3a1500;
+    font-weight: 900;
+    border: 2px solid #fff6c8;
+    animation: bubble-pop 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275), ult-glow 0.9s ease-in-out infinite alternate;
+    &::after { border-top-color: #ffd24a; }
+    &.below::after { border-top-color: transparent; border-bottom-color: #fff3b0; }
+  }
+
+  &.below {
+    bottom: auto;
+    top: calc(100% + 8px);
+    &::after {
+      top: auto;
+      bottom: 100%;
+      border-top-color: transparent;
+      border-bottom-color: #fff8e6;
+    }
+  }
+}
+
+@keyframes ult-glow {
+  from { box-shadow: 0 0 10px rgba(255, 200, 40, 0.6), 0 4px 14px rgba(0, 0, 0, 0.55); }
+  to   { box-shadow: 0 0 26px rgba(255, 220, 60, 1),   0 4px 14px rgba(0, 0, 0, 0.55); }
+}
+
+@keyframes bubble-pop {
+  from { transform: scale(0.6); opacity: 0; }
+  to   { transform: scale(1);   opacity: 1; }
+}

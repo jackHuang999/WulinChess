@@ -1,0 +1,56 @@
+<div class="admin-page">
+  <header class="admin-header">
+    <h1>江湖棋局總覽</h1>
+    <div class="summary" *ngIf="content">
+      <span class="stat playing">對戰中 {{ counts.playing }}</span>
+      <span class="stat waiting">等候 {{ counts.waiting }}</span>
+      <span class="stat idle">空戰場 {{ counts.idle }}</span>
+      <span class="live" [class.on]="connected">{{ connected ? '● 即時連線' : '連線中…' }}</span>
+    </div>
+  </header>
+
+  <p class="error" *ngIf="errorMsg">{{ errorMsg }}</p>
+
+  <div class="venue-grid" *ngIf="content" [style.--wide-cols]="wideColumns">
+    <section class="venue"
+             *ngFor="let v of content.venues"
+             [style.--venue-primary]="v.theme.primary"
+             [style.--venue-bg]="v.theme.background"
+             [style.--venue-frame]="v.theme.boardFrame"
+             [ngClass]="overview[v.id]?.state ?? 'Empty'">
+      <div class="venue-head">
+        <span class="venue-name">{{ v.name }}</span>
+        <span class="badge">{{ stateText(overview[v.id]) }}</span>
+      </div>
+
+      <div class="players" *ngIf="overview[v.id]?.players?.length">
+        <ng-container *ngFor="let p of overview[v.id]!.players; let i = index">
+          <span class="vs" *ngIf="i === 1">對</span>
+          <div class="player" [class.turn]="p.isTurn" [class.winner]="p.isWinner" [class.offline]="!p.isConnected">
+            <app-avatar [character]="character(p.characterId)" [size]="26"></app-avatar>
+            <span class="pname">{{ nameOf(p) }}</span>
+            <span class="pcolor" *ngIf="p.color" [class.red]="p.color === 'Red'">{{ p.color === 'Red' ? '紅' : '黑' }}</span>
+            <span class="ai-tag" *ngIf="p.isAi" [title]="difficultyLabel(p.difficulty)">AI</span>
+          </div>
+        </ng-container>
+      </div>
+
+      <div class="mini-board" *ngIf="overview[v.id]?.board as board; else noBoard">
+        <div class="mini-cell" *ngFor="let c of board">
+          <span class="mini-piece"
+                *ngIf="!c.isEmpty"
+                [class.down]="c.isFaceDown"
+                [class.red]="c.pieceColor === 'Red'"
+                [class.black]="c.pieceColor === 'Black'">{{ label(c) }}</span>
+        </div>
+      </div>
+      <ng-template #noBoard>
+        <div class="mini-board placeholder">
+          <span>{{ overview[v.id]?.state === 'Waiting' ? '等候對手進場' : '尚無對局' }}</span>
+        </div>
+      </ng-template>
+
+      <div class="venue-foot">{{ footerText(overview[v.id]) }}</div>
+    </section>
+  </div>
+</div>

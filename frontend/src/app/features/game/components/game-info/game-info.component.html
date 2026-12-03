@@ -1,0 +1,42 @@
+<div class="game-info">
+  <div class="center">
+    <span class="status" [class.my-turn]="state?.isMyTurn">{{ statusText }}</span>
+    <!-- 固定保留一行副訊息的高度，避免訊息出現／消失時資訊列高度跳動、棋盤跟著抖動 -->
+    <span class="sub">
+      <span class="error" *ngIf="errorMsg">{{ errorMsg }}</span>
+      <span class="disconnect-warning" *ngIf="!errorMsg && opponentDisconnected">
+        對手已斷線，{{ reconnectSeconds }} 秒內未回來即判你獲勝
+      </span>
+    </span>
+  </div>
+
+  <div class="right">
+    <!-- 協議和局（50步後解鎖） -->
+    <ng-container *ngIf="canProposeDraw || drawPending || drawProposed">
+      <ng-container *ngIf="drawProposed">
+        <span class="draw-msg">對方請求和局</span>
+        <button class="btn-accept" (click)="acceptDraw.emit()">接受</button>
+        <button class="btn-decline" (click)="declineDraw.emit()">拒絕</button>
+      </ng-container>
+      <ng-container *ngIf="!drawProposed && drawPending">
+        <span class="draw-msg">等待對方回應…</span>
+      </ng-container>
+      <ng-container *ngIf="!drawProposed && !drawPending && canProposeDraw">
+        <button class="btn-draw" (click)="proposeDraw.emit()">協議和局</button>
+      </ng-container>
+    </ng-container>
+
+    <!-- 爭霸賽：和局重新再戰／和局抽籤（無暗子後 20 步無進展才出現） -->
+    <button class="btn-draw" *ngIf="tournamentDraw && state?.status === GameStatus.InProgress"
+            (click)="tournamentDrawClick.emit()">{{ tournamentDraw.lottery ? '和局抽籤' : '和局重新再戰' }}</button>
+
+    <button class="btn-resign" (click)="resign.emit()" *ngIf="state?.status === GameStatus.InProgress && !spectating">
+      投降
+    </button>
+    <button class="btn-back" (click)="backToLobby.emit()" *ngIf="state?.status === GameStatus.Finished || spectating">
+      {{ state?.status === GameStatus.Finished
+        ? (isTournament ? '繼續前進' : (venueTab ? '關閉分頁' : '返回大廳'))
+        : '離開觀戰' }}
+    </button>
+  </div>
+</div>
