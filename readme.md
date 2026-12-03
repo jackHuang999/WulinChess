@@ -1,53 +1,110 @@
+# 棋盤論劍闖江湖
 
-舊程序仍在執行中，需先強制終止：
-pkill -f WulinChess.Api
-後端重新編譯指令
-dotnet build backend/WulinChess.Api/WulinChess.Api.csproj
-若要直接執行：
-dotnet run --project backend/WulinChess.Api/WulinChess.Api.cspr
+![棋盤論劍闖江湖](frontend/src/assets/wuxia/cover.webp)
 
-單一 .exe 模式（給朋友用）
-步驟 1：先 build Angular
-cd /home/jack/projects/WulinChess/frontend
+武俠風格的線上暗棋（台灣象棋翻棋）。用瀏覽器就能玩，同一個區域網路的手機掃 QR Code 即可加入。
+
+## 特色
+
+- **12 個武林場地**：每個場地同時進行一局，大廳即時顯示各場地狀態
+- **多種對戰組合**：真人對真人、真人對 AI、AI 對 AI（你在場邊觀戰）
+- **20 位武俠人物**：開局、吃子、勝負各有台詞，吃掉將帥時施展大絕招
+- **五級 AI**：工讀生、入門弟子、大師兄、掌門人、一代宗師
+- **武林盟主爭霸賽**：八人淘汰賽，親自下場或交給 AI 代打
+- **觀戰、罐頭訊息、斷線重連**
+- **棋局總覽**（`/admin`）：一頁看完 12 個場地的即時盤面
+
+## 遊戲規則
+
+棋盤為 4×8，開局時 32 顆棋子全部覆蓋。輪到自己時可以翻一顆棋、移動一步或吃子。第一顆翻開的棋子決定先手方的顏色。
+
+| 規則 | 說明 |
+| --- | --- |
+| 移動 | 上下左右一格 |
+| 階級 | 將 > 士 > 象 > 車 > 馬 > 砲 > 卒，可吃同級或較低級的棋子 |
+| 卒與將 | 卒可以吃將，將不能吃卒 |
+| 砲 | 移動時走一格；吃子時須沿直線隔著剛好一顆棋子（砲架），距離與階級不限 |
+| 暗子 | 尚未翻開的棋子不能移動，也不能被吃 |
+| 勝負 | 吃光對手棋子，或讓對手無棋可走 |
+| 和局 | 全部翻開後雙方都無法再吃子，或長時間沒有進展時依對局類型判和 |
+
+## 開始遊玩
+
+### 環境需求
+
+- [.NET 10 SDK](https://dotnet.microsoft.com/download)
+- [Node.js](https://nodejs.org/) 20.19+、22.12+ 或 24+
+
+### 下載與安裝
+
+```bash
+git clone https://github.com/jackHuang999/WulinChess.git
+cd WulinChess
+cd frontend
+npm install
+cd ..
+```
+
+### 直接執行
+
+```bash
+cd frontend
 npm run build
+cd ..
+dotnet run --project backend/WulinChess.Api/WulinChess.Api.csproj
+```
 
+開啟 <http://localhost:5000>。
 
-步驟 2：發布後端為 .exe（Linux 版）
+### 打包成單一執行檔
 
--- 封裝exe 其內包含 .NET 6.0 Runtime
-cd /home/jack/projects/WulinChess
-dotnet publish backend/WulinChess.Api/WulinChess.Api.csproj \
-  -c Release -r win-x64 --self-contained true \
-  -p:PublishSingleFile=true -o ./publish
+Windows：
 
---體積將從 ~82MB 縮小至 ~5–12MB。目標機器需預先安裝 .NET 6.0 Runtime。
-  cd /home/jack/projects/WulinChess
-dotnet publish backend/WulinChess.Api/WulinChess.Api.csproj \
-  -c Release -r win-x64 --self-contained false \
-  -p:PublishSingleFile=true -o ./publish
-
-
-  或直接跑腳本（Windows 上）：
-
-
+```bat
 build.bat
-步驟 3：執行
+```
 
-把 publish/WulinChess.Api.exe 傳給朋友
+產出 `publish/WulinChess.Api.exe`，執行的電腦需安裝 .NET 10 的 ASP.NET Core Runtime。`Content/` 與 `wwwroot/` 要跟執行檔放在一起，分享時請複製整個 `publish` 資料夾。
 
-方式 A：朋友當 Host（兩人連同一台機器）
+Linux：
 
-朋友的電腦執行 WulinChess.Api.exe
-    ↓
-朋友開瀏覽器 → http://localhost:5000         ✅
-你開瀏覽器   → http://朋友的IP:5000         ✅  (需同一個網路/區網)
-朋友需要：
+```bash
+bash build.sh
+```
 
-開防火牆允許 port 5000
-或用 ngrok 等工具對外穿透
-方式 B：你自己當 Host（更常見）
+產出 `publish/WulinChess.Api`（內含 Runtime）。
 
-你的電腦執行 WulinChess.Api.exe
-    ↓
-你開瀏覽器   → http://localhost:5000         ✅
-朋友開瀏覽器 → http://你的IP:5000           ✅
+### 和朋友對戰
+
+在一台電腦上執行遊戲，其他裝置連到同一個區域網路後，開啟 `http://<那台電腦的 IP>:5000`，或掃描大廳右上角的 QR Code。連不上時請確認防火牆已開放該連接埠。
+
+要改用其他位址或連接埠：
+
+```bash
+WulinChess.Api.exe --urls http://0.0.0.0:5100
+```
+
+## 技術架構
+
+| 部分 | 技術 |
+| --- | --- |
+| 前端 | Angular 21（TypeScript）、`@microsoft/signalr` |
+| 後端 | ASP.NET Core 10（C#）、SignalR |
+| 資料 | 記憶體狀態，無資料庫（重新啟動後對局不保留） |
+
+所有遊戲邏輯與合法性驗證都在伺服器端，前端只負責顯示與輸入。
+
+```
+backend/    ASP.NET Core 專案（Content/ 放人物、場地與台詞）
+frontend/   Angular 專案
+docs/       爭霸賽規格、AI 強度說明、待辦功能
+tools/      頭像、場地背景等圖片處理腳本
+```
+
+人物、場地與台詞定義在 `backend/WulinChess.Api/Content/wuxia.json`，修改後重新打包即可生效。
+
+## 相關文件
+
+- [武林盟主爭霸賽規格](docs/武林盟主爭霸賽.md)
+- [AI 強度說明](docs/AI強度說明.md)
+- [待辦功能](docs/待辦功能.md)
