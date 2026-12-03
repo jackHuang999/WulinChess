@@ -1,6 +1,7 @@
 using WulinChess.Api.Hubs;
 using WulinChess.Api.Services;
 using WulinChess.Api.Services.Interfaces;
+using WulinChess.Api.Services.Xiangqi;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -9,8 +10,13 @@ builder.Services.AddSignalR();
 
 // 遊戲服務
 builder.Services.AddSingleton<IGameRoomService, GameRoomService>();
-builder.Services.AddScoped<IGameLogicService, GameLogicService>();
-builder.Services.AddScoped<IBoardInitService, BoardInitService>();
+// 每個棋種各註冊一份規則與 AI（皆無狀態），執行時依房間的 Variant 取用
+builder.Services.AddSingleton<IGameLogicService, GameLogicService>();
+builder.Services.AddSingleton<IGameLogicService, XiangqiLogicService>();
+builder.Services.AddSingleton<IGameRulesProvider, GameRulesProvider>();
+builder.Services.AddSingleton<IVariantAi, DarkChessAi>();
+builder.Services.AddSingleton(_ => XiangqiOpeningBook.LoadDefault());
+builder.Services.AddSingleton<IVariantAi, XiangqiAi>();
 builder.Services.AddSingleton<IAiPlayerService, AiPlayerService>();
 builder.Services.AddSingleton<WuxiaContentService>();
 builder.Services.AddSingleton<GameEventService>();
@@ -29,6 +35,7 @@ var app = builder.Build();
 
 // 啟動時就載入 Content/wuxia.json，格式錯誤會立即顯示而不是等到有人連線
 app.Services.GetRequiredService<WuxiaContentService>();
+app.Services.GetRequiredService<XiangqiOpeningBook>();
 // 建立時會向 GameEventService 註冊賽事的對局結束回呼，需在啟動時就建立
 app.Services.GetRequiredService<TournamentService>();
 

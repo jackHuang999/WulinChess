@@ -1,5 +1,7 @@
 # AI 強度說明
 
+本文件前半是暗棋，[全盤象棋](#全盤象棋)在最後。
+
 AI 的計算全部在後端（伺服器端）執行，前端只負責顯示與輸入。大廳「AI 強度」預設為 **大師兄**。
 
 ## 五個強度等級
@@ -28,10 +30,33 @@ AI 的計算全部在後端（伺服器端）執行，前端只負責顯示與�
 
 | 要調整的項目 | 檔案 |
 |---|---|
-| 三個搜尋型難度的深度、延伸、思考時間 | `backend/WulinChess.Api/Services/AiPlayerService.cs`（`AdvancedProfile` / `HardProfile` / `MasterProfile`） |
+| 三個搜尋型難度的深度、延伸、思考時間 | `backend/WulinChess.Api/Services/DarkChessAi.cs`（`AdvancedProfile` / `HardProfile` / `MasterProfile`） |
 | 工讀生、入門弟子的邏輯 | 同上檔案的 `GetEasyMove` / `GetNormalMove` |
-| AI 最短出手間隔 | 同上檔案的 `MinMoveDelay` |
+| AI 最短出手間隔 | `backend/WulinChess.Api/Services/AiPlayerService.cs` 的 `MinMoveDelay` |
 | 棋子價值、行動力／追擊權重、重複扣分 | `backend/WulinChess.Api/Services/HardAiSearch.cs`（`BaseValue`、`MobilityWeight`、`PursuitWeight`、`RepetitionPenalty`） |
 | 新增／刪除等級、顯示名稱 | 後端 `AiPlayerService.Difficulties` ＋ 前端 `frontend/src/app/models/content.model.ts`（`DIFFICULTIES` / `DIFFICULTY_LABEL`） |
 
 修改後須執行 `build.bat` 重新打包才會生效。
+
+## 全盤象棋
+
+| 身份 | 代碼 | 作法 | 搜尋深度 | 吃子延伸 | 思考上限 | 隨機範圍（卒 = 100） | 開局庫 |
+|---|---|---|---|---|---|---|---|
+| 工讀生 | `Easy` | 一半時候隨便走，其餘有子就吃最大的 | — | — | — | — | 無 |
+| 入門弟子 | `Normal` | 子力＋位置分數 | 2 層 | 4 層 | 0.5 秒 | 最佳分 −150 內 | 無 |
+| 大師兄 | `Advanced` | 再加機動性、王安全；被將軍時延伸 | 4 層 | 8 層 | 1 秒 | 最佳分 −50 內 | 前 4 回合 |
+| 掌門人 | `Hard` | 再加棋形、牽制、兵型；置換表與進階剪枝 | 6 層 | 10 層 | 2.5 秒 | 最佳分 −15 內 | 前 8 回合 |
+| 一代宗師 | `Master` | 同掌門人 | 以時間為限 | 10 層 | 4 秒 | 取最佳 | 全部 |
+
+自對弈（交換先後手）：掌門人對大師兄 100 局全勝；一代宗師對掌門人 96 局中 95 勝 1 敗（未跑滿 100 局即停止）；大師兄對入門弟子、入門弟子對工讀生在 M3 時各 100 局全勝。級距偏大，且尚未與真人對照。12 場同時對局的負載尚未測試。
+
+- 入門弟子以上看到一步殺必走，有別的選擇時不走進一步被殺。
+- 走回本局出現過的局面會扣分，避免來回空轉；會讓自己依長將、長捉判負的著法一律避開。
+- 全伺服器同時搜尋數上限為「邏輯核心數 − 1」；對局結束時立即中止搜尋。
+
+| 要調整的項目 | 檔案（`backend/WulinChess.Api/Services/Xiangqi/`） |
+|---|---|
+| 各級深度、思考時間、隨機範圍、開局庫步數 | `XiangqiAi.cs`（各 `Profile`、`ChooseCasually`、`BookPlies`） |
+| 開局庫 | `../../Content/xiangqi-openings.json` |
+| 子力價值、位置分數、機動性與王安全 | `XiangqiEvaluator.cs` |
+| 重複局面扣分 | `XiangqiSearch.cs`（`RepetitionPenalty`） |

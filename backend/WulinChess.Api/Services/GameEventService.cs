@@ -12,7 +12,7 @@ public sealed class GameEventService
 {
     public const string OverviewGroup = "admin-overview";
 
-    /// <summary>有 AI 參與的對局（AI 不會回應和局提議）連續這麼多步沒有吃子或翻牌即自動和局。</summary>
+    /// <summary>暗棋：有 AI 參與的對局（AI 不會回應和局提議）連續這麼多步沒有吃子或翻牌即自動和局。</summary>
     public const int AiIdleDrawLimit = 50;
 
     /// <summary>連續這麼多步沒有吃子或翻牌後，只要還有暗子，AI 不再走無效步，改為翻子（能吃子時仍可吃）。</summary>
@@ -202,9 +202,9 @@ public sealed class GameEventService
             }
         }
 
-        if (result.WinnerId != null) await FinishAsync(room, result.WinnerId);
+        if (result.WinnerId != null) await FinishAsync(room, result.WinnerId, room.EndReason);
         else if (room.TournamentId != null) await CheckTournamentDrawAsync(room);
-        else if (room.HasAi && room.IdleMoveCount >= AiIdleDrawLimit) await FinishAsync(room, "draw");
+        else if (room.Variant == GameVariant.Dark && room.HasAi && room.IdleMoveCount >= AiIdleDrawLimit) await FinishAsync(room, "draw");
     }
 
     /// <summary>
@@ -269,7 +269,7 @@ public sealed class GameEventService
             var seats = room.Players
                 .Select(p => new SeatInfoDto(p.CharacterId, p.IsAi, p.IsAi ? p.AiDifficulty : null, p.IsPending))
                 .ToList();
-            return new VenueStatusDto(v.Id, state, seats);
+            return new VenueStatusDto(v.Id, state, seats, room.Variant.ToString());
         }).ToList();
 
     public async Task BroadcastVenuesAsync()
@@ -316,7 +316,8 @@ public sealed class GameEventService
             room.Status == GameStatus.Waiting ? null : GameStateMapper.ToCells(room),
             players,
             room.Status == GameStatus.Finished && room.WinnerId == "draw",
-            room.Spectators.Count);
+            room.Spectators.Count,
+            room.Variant.ToString());
     }
 
     /// <returns>是否有台詞可說（已送出）。</returns>

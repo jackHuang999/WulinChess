@@ -108,3 +108,18 @@
     &:hover { background: #7a2a2a; }
   }
 }
+
+.btn-moves {
+  margin-right: 0.4rem;
+  padding: 0.35rem 0.75rem;
+  border-radius: 6px;
+  border: 1px solid #8b5e1a;
+  background: rgba(0, 0, 0, 0.35);
+  color: #f5deb3;
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+
+  // 與 move-list.component.scss 的斷點一致
+  @media (min-width: 900px) { display: none; }
+}

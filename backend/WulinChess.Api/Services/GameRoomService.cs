@@ -8,9 +8,9 @@ public class GameRoomService : IGameRoomService
 {
     private readonly ConcurrentDictionary<string, GameRoom> _rooms = new();
 
-    public GameRoom CreateRoom(string roomId, Piece[,] board)
+    public GameRoom CreateRoom(string roomId, IGameLogicService rules)
     {
-        var room = new GameRoom { RoomId = roomId, VenueId = roomId, Board = board };
+        var room = new GameRoom { RoomId = roomId, VenueId = roomId, Variant = rules.Variant, Board = rules.CreateBoard() };
         _rooms[roomId] = room;
         return room;
     }

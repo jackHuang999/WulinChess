@@ -29,16 +29,18 @@ public sealed class TournamentService
     private readonly GameEventService _events;
     private readonly WuxiaContentService _content;
     private readonly IAiPlayerService _ai;
+    private readonly IGameRulesProvider _rules;
     private readonly ILogger<TournamentService> _logger;
 
     public TournamentService(IHubContext<GameHub> hub, IGameRoomService rooms, GameEventService events,
-        WuxiaContentService content, IAiPlayerService ai, ILogger<TournamentService> logger)
+        WuxiaContentService content, IAiPlayerService ai, IGameRulesProvider rules, ILogger<TournamentService> logger)
     {
         _hub = hub;
         _rooms = rooms;
         _events = events;
         _content = content;
         _ai = ai;
+        _rules = rules;
         _logger = logger;
         _events.GameFinished = OnGameFinished;
         _events.RoomAbandoned = room => _ = CloseByRoomAsync(room);
@@ -326,7 +328,7 @@ public sealed class TournamentService
 
     private async Task<GameRoom> CreateRoomAsync(TournamentRoom t, TournamentMatch m)
     {
-        var room = _rooms.CreateRoom($"t{t.Id}_{m.Round}", new BoardInitService().CreateShuffledBoard());
+        var room = _rooms.CreateRoom($"t{t.Id}_{m.Round}", _rules.For(GameVariant.Dark));
         room.VenueId = m.VenueId;
         room.TournamentId = t.Id;
         int main = t.MainSlot;
@@ -361,9 +363,9 @@ public sealed class TournamentService
     }
 
     /// <summary>和局重打：重洗棋盤、雙方換邊（座位對調）、先手重新隨機，沿用同一個場地。</summary>
-    private static void ReshuffleRoom(GameRoom room, int attempt)
+    private void ReshuffleRoom(GameRoom room, int attempt)
     {
-        room.Board = new BoardInitService().CreateShuffledBoard();
+        room.Board = _rules.For(room.Variant).CreateBoard();
         room.Players.Reverse();
         foreach (var p in room.Players) p.Color = null;
         room.MoveHistory.Clear();
@@ -377,6 +379,7 @@ public sealed class TournamentService
     private async Task StartRoomAsync(TournamentRoom t, GameRoom room, bool first)
     {
         room.CurrentTurnConnectionId = room.Players[Random.Shared.Next(2)].ConnectionId;
+        _rules.For(room.Variant).StartGame(room);
         room.Status = GameStatus.InProgress;
         room.LastActivityAt = DateTime.UtcNow;
 

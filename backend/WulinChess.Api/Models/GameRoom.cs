@@ -1,4 +1,5 @@
 using WulinChess.Api.Models.Enums;
+using WulinChess.Api.Services.Xiangqi;
 
 namespace WulinChess.Api.Models;
 
@@ -10,11 +11,15 @@ public class GameRoom
     public string RoomId { get; set; } = string.Empty;
     public string VenueId { get; set; } = string.Empty;
     public List<Player> Players { get; set; } = new();
+    public GameVariant Variant { get; set; } = GameVariant.Dark;
+    /// <summary>盤面；尺寸依 <see cref="Variant"/>（暗棋 4×8）。</summary>
     public Piece?[,] Board { get; set; } = new Piece[4, 8];
     public string? CurrentTurnConnectionId { get; set; }
     public GameStatus Status { get; set; } = GameStatus.Waiting;
     public DateTime LastActivityAt { get; set; } = DateTime.UtcNow;
     public string? WinnerId { get; set; }
+    /// <summary>規則判定的結束原因（象棋：Checkmate、Stalemate、PerpetualCheck、PerpetualChase、Repetition、NaturalLimit、Insufficient、MoveLimit）；暗棋不使用。</summary>
+    public string? EndReason { get; set; }
 
     /// <summary>觀戰者連線（AI 對 AI 時的建立者）。</summary>
     public HashSet<string> Spectators { get; } = new();
@@ -25,11 +30,16 @@ public class GameRoom
     /// <summary>目前仍連線中的觀戰者人數（不含保留中的斷線觀戰者）。</summary>
     public int ConnectedSpectatorCount => Spectators.Count(s => !DisconnectedSpectators.ContainsKey(s));
 
-    // 長追追蹤（保留最後 10 步移動）
+    // 棋步紀錄：暗棋只保留最後 10 步（長追追蹤），象棋保留整局
     public List<MoveRecord> MoveHistory { get; set; } = new();
 
     // 連續無意義走位計數（翻牌或吃子時歸零）
     public int IdleMoveCount { get; set; } = 0;
+
+    /// <summary>象棋：本局的局面紀錄（首筆為開局），供重複局面、自然限著判定與 AI 使用。</summary>
+    public List<XiangqiPly> PositionHistory { get; } = new();
+    /// <summary>象棋：中文記譜，一步一筆。</summary>
+    public List<string> MoveList { get; } = new();
 
     // 協議和局狀態（記錄提議方 ConnectionId；null 表示無提議中）
     public string? DrawProposerConnectionId { get; set; }

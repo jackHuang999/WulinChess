@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## 專案狀態
 
-此專案目前處於**設計階段**，尚無任何實作程式碼。技術堆疊如下：
+暗棋玩法已完成；全盤象棋（明棋）開發中（計畫見 `docs/全盤象棋開發計畫.md`，M0～M5 的程式已完成：象棋可真人對真人、對 AI、AI 對 AI，五級 AI）。技術堆疊如下：
 
 - **前端**：Angular 21（TypeScript，NgModule + zone.js），搭配 `@microsoft/signalr` 客戶端
 - **後端**：ASP.NET Core 10（C#），SignalR Hub，記憶體狀態（無資料庫）
@@ -18,6 +18,7 @@ npm run start                      # 啟動開發伺服器 http://localhost:4200
 # 後端 (ASP.NET Core 10，位於 backend/，需 .NET 10 SDK)
 dotnet build backend/WulinChess.Api/WulinChess.Api.csproj     # 建置
 dotnet run --project backend/WulinChess.Api/WulinChess.Api.csproj  # 啟動（http://localhost:5000）
+dotnet test backend/WulinChess.Tests                               # 測試
 
 # 一鍵打包成單一 .exe（Windows）
 build.bat
@@ -32,17 +33,20 @@ bash build.sh
 
 ### 後端 (ASP.NET Core SignalR)
 
+**棋種抽象**：`GameRoom.Variant`（`Dark`｜`Xiangqi`；爭霸賽只有暗棋）決定盤面尺寸、規則與 AI。規則實作 `IGameLogicService`（暗棋＝`GameLogicService`，起始盤面由 `DarkBoardFactory` 產生），以 `IGameRulesProvider.For(variant)` 取用；AI 實作 `IVariantAi`（暗棋＝`DarkChessAi`／`HardAiSearch`），`AiPlayerService` 只負責落子時機與廣播。新增棋種時各註冊一份即可。象棋規則在 `Services/Xiangqi/`：`XiangqiPosition`（局面、FEN、Zobrist）、`XiangqiMoveGen`（著法與將軍判定，規則與日後的 AI 共用）、`XiangqiLogicService`（勝負與和局，原因記在 `GameRoom.EndReason`）；`RepetitionJudge`（長將、長捉簡化棋例與 60 回合自然限著，規則見計畫書 2.6、2.7）、`XiangqiNotation`（中文記譜，存 `GameRoom.MoveList`）；AI 為 `XiangqiAi`／`XiangqiSearch`（迭代加深 Alpha-Beta）／`XiangqiEvaluator`（掌門人、一代宗師另啟用 `TranspositionTable` 等進階剪枝；開局庫 `XiangqiOpeningBook` 讀 `Content/xiangqi-openings.json`，以中文記譜撰寫，寫錯會在啟動時報錯），`GameRoom.PositionHistory`（局面雜湊、著法性質、是否吃子）供裁定與 AI 避免重複局面。暗棋的 50 步和局只套用於暗棋。`IGameLogicService.StartGame` 在每次開局時呼叫（象棋：先手方執紅）。`Tests` 的 `DarkChessPlayoutTests` 以固定種子重播 300 局比對指紋，刻意修改暗棋規則時才更新期望值。
+
 **`GameRoom` 資料模型**（記憶體儲存，無資料庫）：
+- `Variant` — 棋種
 - `RoomId` — 即場地 id（一個場地同時只有一局，12 個場地＝最多 12 局）
 - `Players` — `[0]` 玩家A、`[1]` 玩家B；每個座位可為真人（連線 ID）、AI（`AI_A`/`AI_B`，含難度）或等待線上玩家加入的空位
 - `Spectators` — 觀戰者連線（AI 對 AI 時的建立者）；沒有觀戰者也沒有連線中的真人時，對局結束並釋出場地
-- `Board` — 4×8 棋子陣列（儲存棋子種類、正反面、顏色）
+- `Board` — 棋子陣列（暗棋 4×8、象棋 10×9）（儲存棋子種類、正反面、顏色）
 - `CurrentTurnConnectionId`、`Status`（`Waiting | InProgress | Finished`）
 
 **對局流程**：選場地 → 設定玩家A（真人/AI＋人物＋AI 強度）→ 設定玩家B。第一個真人座位是建立者本人；兩個座位都是真人時，B 由線上加入者自選人物；兩個都是 AI 時建立者觀戰。先手隨機。有 AI 參與的對局不開放協議和局，改為連續 50 步無吃子/翻牌自動和局。連續 30 步無吃子/翻牌後（`GameEventService.AiPreferFlipIdle`），只要還有暗子，AI 只在翻子與吃子之間選擇。
 
 **Hub 方法**（客戶端 → 伺服器）：
-- `CreateMatch(venueId, seatA, seatB)` — 在空場地建立對局（座位：`{ type: Human|Ai, characterId, difficulty }`）
+- `CreateMatch(venueId, seatA, seatB, variant)` — 在空場地建立對局（座位：`{ type: Human|Ai, characterId, difficulty }`；`variant`：`Dark`｜`Xiangqi`）
 - `JoinVenue(venueId, characterId)` — 以自選人物加入場地中等待線上玩家的空位並開戰
 - `WatchMatch(venueId)` — 以觀戰者身份進入進行中的對局（回傳 `GameStart`，前端進入觀戰模式）
 - `SendQuickChat(index)` — 對戰中的真人玩家送出罐頭訊息（`wuxia.json` 的 `quickChats`，所有人物共用；只送索引，每人每 3 秒一則），以 `Dialogue`（event `QuickChat`）廣播成台詞泡泡
@@ -83,6 +87,7 @@ bash build.sh
 
 - **`SignalrService`** — 封裝所有 Hub 通訊；`ready` 在連線建立後才 resolve
 - **棋盤縮放** — `GameBoardComponent.computeCellSize()` 依版面寬高算格子大小（30～78px；寬度小於 500px 時縮小外圍留白，取 `innerWidth` 與 `clientWidth` 較小者），讓手機直向放得下 8 欄。後端對 `index.html` 回傳 `Cache-Control: no-cache`，重新打包後手機不會沿用舊版
+- **象棋介面** — 對局頁依 `GameState.variant` 切換棋盤：象棋用 `XiangqiBoardComponent`（SVG 格線、棋子在交叉點、後傾 12 度、點選或拖曳走子、執黑時旋轉 180 度）。可走的點由伺服器下發（`GameStateDto`／`MoveResultDto` 的 `legalMoves`、`inCheck`），前端不重寫規則；象棋真人局隨時可提和。棋譜欄 `MoveListComponent`（寬度 ≥ 900px 固定在右側，否則由資訊列「棋譜」按鈕開合）。大廳在玩家A 步驟選棋種，場地卡片與 `/admin` 顯示棋種
 - **`ContentService`** — 由 `/api/content` 取得人物與場地清單（不含台詞）
 - **`ShareUrlService`** — 大廳右上角 QR Code 與等候邀請連結的網址根；以 localhost 開啟時改用 `/api/server-info` 回報的區域網路網址（實體網卡優先，可「換網址」切換並記住）
 - **`GameStateService`** — 以 `BehaviorSubject<GameState>` 驅動響應式 UI；須在 `AppComponent` 就建立，否則會錯過 `GameStart`

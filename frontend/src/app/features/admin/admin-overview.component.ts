@@ -7,6 +7,7 @@ import {
 } from '../../models/content.model';
 import { BoardCellDto } from '../../models/game-state.model';
 import { PIECE_LABELS } from '../../models/piece-labels';
+import { VARIANT_LABEL } from '../../models/enums';
 
 /** 後台總覽：同時顯示所有場地的即時棋盤。 */
 @Component({
@@ -17,6 +18,9 @@ import { PIECE_LABELS } from '../../models/piece-labels';
 })
 export class AdminOverviewComponent implements OnInit, OnDestroy {
   content: WuxiaContent | null = null;
+  /** 象棋縮圖的格線座標（以格距為單位）。 */
+  readonly ranks = Array.from({ length: 10 }, (_, i) => i + 0.5);
+  readonly innerFiles = Array.from({ length: 7 }, (_, i) => i + 1.5);
   overview: Record<string, VenueOverview> = {};
   connected = false;
   errorMsg = '';
@@ -70,6 +74,10 @@ export class AdminOverviewComponent implements OnInit, OnDestroy {
 
   difficultyLabel(d: Difficulty | null): string {
     return d ? `AI·${DIFFICULTY_LABEL[d]}` : '';
+  }
+
+  variantText(o: VenueOverview | undefined): string {
+    return o && o.state !== 'Empty' ? VARIANT_LABEL[o.variant] : '';
   }
 
   stateText(o: VenueOverview | undefined): string {

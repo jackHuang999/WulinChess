@@ -20,6 +20,7 @@
              [ngClass]="overview[v.id]?.state ?? 'Empty'">
       <div class="venue-head">
         <span class="venue-name">{{ v.name }}</span>
+        <span class="variant" *ngIf="variantText(overview[v.id]) as vt">{{ vt }}</span>
         <span class="badge">{{ stateText(overview[v.id]) }}</span>
       </div>
 
@@ -35,7 +36,21 @@
         </ng-container>
       </div>
 
-      <div class="mini-board" *ngIf="overview[v.id]?.board as board; else noBoard">
+      <div class="mini-board" [class.xiangqi]="overview[v.id]?.variant === 'Xiangqi'"
+           *ngIf="overview[v.id]?.board as board; else noBoard">
+        <!-- 象棋：棋子擺在交叉點上，底下畫格線、河界與九宮（格子中心即交叉點） -->
+        <svg class="lines" *ngIf="overview[v.id]?.variant === 'Xiangqi'" viewBox="0 0 9 10" aria-hidden="true">
+          <line *ngFor="let y of ranks" x1="0.5" x2="8.5" [attr.y1]="y" [attr.y2]="y" />
+          <line x1="0.5" x2="0.5" y1="0.5" y2="9.5" />
+          <line x1="8.5" x2="8.5" y1="0.5" y2="9.5" />
+          <ng-container *ngFor="let x of innerFiles">
+            <svg:line [attr.x1]="x" [attr.x2]="x" y1="0.5" y2="4.5" />
+            <svg:line [attr.x1]="x" [attr.x2]="x" y1="5.5" y2="9.5" />
+          </ng-container>
+          <path d="M3.5 0.5 L5.5 2.5 M5.5 0.5 L3.5 2.5 M3.5 7.5 L5.5 9.5 M5.5 7.5 L3.5 9.5" />
+          <text x="2.5" y="5.22">楚河</text>
+          <text x="6.5" y="5.22">漢界</text>
+        </svg>
         <div class="mini-cell" *ngFor="let c of board">
           <span class="mini-piece"
                 *ngIf="!c.isEmpty"

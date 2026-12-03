@@ -1,0 +1,65 @@
+.move-list {
+  position: fixed;
+  z-index: 90;
+  display: none;
+  flex-direction: column;
+  right: 8px;
+  top: 80px;
+  width: min(220px, calc(100vw - 16px));
+  max-height: calc(100dvh - 96px);
+  border-radius: 10px;
+  border: 1px solid var(--venue-primary, #d4a017);
+  background: rgba(30, 18, 4, 0.94);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6);
+  font-size: 0.85rem;
+
+  &.open { display: flex; }
+
+  // 寬螢幕固定顯示（與 game-info 的「棋譜」按鈕斷點一致）
+  @media (min-width: 900px) {
+    display: flex;
+    width: min(200px, calc(50vw - 260px));
+    min-width: 170px;
+    .close { display: none; }
+  }
+}
+
+header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.4rem 0.7rem;
+  font-weight: 900;
+  color: var(--venue-primary, #d4a017);
+  border-bottom: 1px solid rgba(212, 160, 23, 0.3);
+}
+
+.close {
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.scroller {
+  overflow-y: auto;
+  min-height: 3rem;
+}
+
+.empty { margin: 0.8rem; opacity: 0.6; text-align: center; }
+
+ol { margin: 0; padding: 0.2rem 0; list-style: none; }
+
+li {
+  display: grid;
+  grid-template-columns: 2.2em 1fr 1fr;
+  gap: 0.25rem;
+  padding: 0.15rem 0.5rem;
+  white-space: nowrap;
+  &:nth-child(odd) { background: rgba(255, 255, 255, 0.04); }
+}
+
+.no { opacity: 0.5; text-align: right; }
+.red { color: #ff9a8a; }
+.black { color: #e8e0cc; }

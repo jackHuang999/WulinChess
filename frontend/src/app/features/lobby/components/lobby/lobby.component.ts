@@ -9,6 +9,7 @@ import {
   CharacterInfo, DIFFICULTIES, DIFFICULTY_LABEL, Difficulty, MatchSeat, SeatInfo, SeatType, VenueInfo, VenueState, VenueStatus,
   WuxiaContent
 } from '../../../../models/content.model';
+import { GameVariant, VARIANT_LABEL } from '../../../../models/enums';
 import { TOURNAMENT_TAB, VENUE_TAB_PREFIX, closeTabOrGoLobby, openInNamedTab } from '../../../../core/venue-tab';
 
 /**
@@ -51,6 +52,10 @@ export class LobbyComponent implements OnInit, OnDestroy {
     { type: 'Ai', characterId: RANDOM, difficulty: 'Advanced' },
   ];
   joinCharacterId: string | null = null;
+  /** 開新局時選擇的棋種。 */
+  variant: GameVariant = 'Dark';
+  readonly variants: { id: GameVariant; label: string }[] =
+    (['Dark', 'Xiangqi'] as GameVariant[]).map(id => ({ id, label: VARIANT_LABEL[id] }));
 
   // 大廳 QR Code（給其他裝置掃描進入）；電腦有多個網路時可切換網址
   lobbyUrl = '';
@@ -195,10 +200,16 @@ export class LobbyComponent implements OnInit, OnDestroy {
     return s.isAi ? `${name}（AI·${this.difficultyLabel(s.difficulty)}）` : name;
   }
 
+  /** 有對局的場地正在下哪一種棋。 */
+  venueVariantText(id: string): string {
+    const status = this.venueStatus[id];
+    return status && status.state !== 'Empty' ? VARIANT_LABEL[status.variant] : '';
+  }
+
   venuePlayersText(id: string): string {
     const seats = this.venueStatus[id]?.seats ?? [];
     if (seats.length < 2) return '';
-    const text = `${this.seatText(seats[0])} 對 ${this.seatText(seats[1])}`;
+    const text = `【${this.venueVariantText(id)}】${this.seatText(seats[0])} 對 ${this.seatText(seats[1])}`;
     return this.venueState(id) === 'Waiting' ? `${text}，等候挑戰者` : text;
   }
 
@@ -280,6 +291,8 @@ export class LobbyComponent implements OnInit, OnDestroy {
     return this.seats[i].type === 'Human' && this.creatorSeat !== i;
   }
 
+  setVariant(variant: GameVariant): void { this.variant = variant; }
+
   setType(type: SeatType): void {
     const s = this.seat;
     s.type = type;
@@ -355,7 +368,7 @@ export class LobbyComponent implements OnInit, OnDestroy {
     this.errorMsg = '';
     this.submitting = true;
     await this.signalr.ready;
-    this.signalr.createMatch(this.venue.id, dto[0], dto[1])
+    this.signalr.createMatch(this.venue.id, dto[0], dto[1], this.variant)
       .catch(() => { this.errorMsg = '連線失敗，請稍後再試'; this.submitting = false; });
   }
 

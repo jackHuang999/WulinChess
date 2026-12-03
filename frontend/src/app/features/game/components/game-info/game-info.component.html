@@ -11,6 +11,8 @@
   </div>
 
   <div class="right">
+    <button class="btn-moves" *ngIf="showMoveListToggle" (click)="toggleMoveList.emit()">棋譜</button>
+
     <!-- 協議和局（50步後解鎖） -->
     <ng-container *ngIf="canProposeDraw || drawPending || drawProposed">
       <ng-container *ngIf="drawProposed">

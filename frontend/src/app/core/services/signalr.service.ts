@@ -6,13 +6,14 @@ import {
 } from '../../models/game-state.model';
 import { DialogueDto, MatchSeat, VenueOverview, VenueStatus } from '../../models/content.model';
 import { Tournament } from '../../models/tournament.model';
+import { GameVariant } from '../../models/enums';
 
 @Injectable({ providedIn: 'root' })
 export class SignalrService {
   private hub!: HubConnection;
   private _currentRoomId: string | null = null;
   // 建立對局後等待對手中：斷線時伺服器會釋出場地，重連後以同樣設定重新建立
-  private waitingSetup: { venueId: string; seatA: MatchSeat; seatB: MatchSeat } | null = null;
+  private waitingSetup: { venueId: string; seatA: MatchSeat; seatB: MatchSeat; variant: GameVariant } | null = null;
   private watchingOverview = false;
 
   private resolveReady!: () => void;
@@ -84,7 +85,7 @@ export class SignalrService {
         this._overviewUpdated$.next(await this.hub.invoke('WatchOverview'));
       } else if (this.waitingSetup) {
         const s = this.waitingSetup;
-        await this.hub.invoke('CreateMatch', s.venueId, s.seatA, s.seatB);
+        await this.hub.invoke('CreateMatch', s.venueId, s.seatA, s.seatB, s.variant);
       } else if (session) {
         await this.hub.invoke('Reconnect', session.roomId, session.connectionId);
       } else {
@@ -185,10 +186,10 @@ export class SignalrService {
   }
 
   /** 在空場地建立對局（每個座位可為真人或 AI）。 */
-  createMatch(venueId: string, seatA: MatchSeat, seatB: MatchSeat): Promise<void> {
-    this.waitingSetup = { venueId, seatA, seatB };
+  createMatch(venueId: string, seatA: MatchSeat, seatB: MatchSeat, variant: GameVariant): Promise<void> {
+    this.waitingSetup = { venueId, seatA, seatB, variant };
     this._currentRoomId = venueId;
-    return this.hub.invoke('CreateMatch', venueId, seatA, seatB);
+    return this.hub.invoke('CreateMatch', venueId, seatA, seatB, variant);
   }
 
   /** 加入場地中等待線上玩家的空位。 */

@@ -73,6 +73,13 @@
   }
 }
 
+// ── 象棋：棋盤較高 ─────────────────────────────────────────
+.game-page.xiangqi {
+  // 高度不足時讓出場地卡片（與 game-board.component.ts 的 XIANGQI_COMPACT_HEIGHT 一致）
+  @media (max-height: 899.98px) { .venue-card { display: none; } }
+  .board-wrapper { gap: 6px; }
+}
+
 // ── 棋盤外框 ────────────────────────────────────────────────
 .board {
   display: inline-flex;

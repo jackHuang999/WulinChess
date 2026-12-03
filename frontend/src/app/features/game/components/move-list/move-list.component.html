@@ -1,0 +1,16 @@
+<aside class="move-list" [class.open]="open" aria-label="棋譜">
+  <header>
+    <span>棋譜</span>
+    <button type="button" class="close" (click)="closed.emit()" aria-label="收合棋譜">✕</button>
+  </header>
+  <div class="scroller" #scroller>
+    <p class="empty" *ngIf="rounds.length === 0">尚未落子</p>
+    <ol>
+      <li *ngFor="let r of rounds">
+        <span class="no">{{ r.no }}.</span>
+        <span class="red">{{ r.red }}</span>
+        <span class="black">{{ r.black }}</span>
+      </li>
+    </ol>
+  </div>
+</aside>

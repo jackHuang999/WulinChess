@@ -7,5 +7,10 @@ public record GameStateDto(
     List<BoardCellDto> Board,
     List<PlayerInfoDto> Players,
     string VenueId,
-    string? TournamentId = null
+    string? TournamentId = null,
+    string Variant = "Dark",                     // Dark | Xiangqi
+    bool InCheck = false,                        // 以下三項只有象棋使用
+    List<BoardMoveDto>? LegalMoves = null,
+    BoardMoveDto? LastMove = null,
+    List<string>? MoveList = null
 );

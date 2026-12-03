@@ -1,4 +1,5 @@
 <div class="game-page"
+     [class.xiangqi]="isXiangqi"
      [style.--venue-primary]="venue?.theme?.primary"
      [style.--venue-bg]="venue?.theme?.background"
      [style.--venue-frame]="venue?.theme?.boardFrame"
@@ -17,6 +18,8 @@
     [tournamentDraw]="tournamentDraw"
     (tournamentDrawClick)="requestTournamentDraw()"
     [isTournament]="isTournament"
+    [showMoveListToggle]="isXiangqi"
+    (toggleMoveList)="moveListOpen = !moveListOpen"
     (backToLobby)="backToLobby()"
     (proposeDraw)="proposeDraw()"
     (acceptDraw)="acceptDraw()"
@@ -43,7 +46,25 @@
       [bubbleBelow]="false">
     </app-player-panel>
 
-    <div class="board" *ngIf="state" (touchend)="onTouchEnd($event)">
+    <app-xiangqi-board *ngIf="state && isXiangqi"
+      [board]="state.board"
+      [flipped]="boardFlipped"
+      [canMove]="canMoveNow"
+      [myColor]="state.myColor"
+      [legalMoves]="state.legalMoves"
+      [lastMove]="state.lastMove"
+      [checkedColor]="checkedColor"
+      [dimmed]="isOpponentTurn"
+      [moveAnim]="moveAnim"
+      [captureAnim]="captureAnimPos"
+      (move)="onXiangqiMove($event)">
+      <div class="venue-intro" *ngIf="showVenueIntro && venue as v">
+        <div class="intro-name">{{ v.name }}</div>
+        <div class="intro-line" *ngIf="v.openingLine">{{ v.openingLine }}</div>
+      </div>
+    </app-xiangqi-board>
+
+    <div class="board" *ngIf="state && !isXiangqi" (touchend)="onTouchEnd($event)">
       <!-- 非我方回合半透明遮罩 -->
       <div class="not-my-turn-overlay" *ngIf="isOpponentTurn"></div>
       <!-- 開局場地氛圍 -->
@@ -126,6 +147,9 @@
       <p>等待對局開始…</p>
     </div>
   </div>
+
+  <app-move-list *ngIf="state && isXiangqi" [moves]="state.moveList" [open]="moveListOpen"
+                 (closed)="moveListOpen = false"></app-move-list>
 
   <!-- 吃將帥：大絕招演出 -->
   <div class="ultimate-overlay" *ngIf="ultimate as u" [attr.data-key]="u.key">

@@ -26,6 +26,9 @@ export class GameInfoComponent {
   /** 爭霸賽：可手動提出的和局（lottery＝重打次數用完，改為抽籤）。 */
   @Input() tournamentDraw: { lottery: boolean } | null = null;
   @Input() isTournament = false;
+  /** 象棋：顯示「棋譜」按鈕（寬螢幕棋譜固定顯示，按鈕隱藏）。 */
+  @Input() showMoveListToggle = false;
+  @Output() toggleMoveList = new EventEmitter<void>();
   @Output() tournamentDrawClick = new EventEmitter<void>();
   @Output() backToLobby  = new EventEmitter<void>();
   @Output() proposeDraw  = new EventEmitter<void>();

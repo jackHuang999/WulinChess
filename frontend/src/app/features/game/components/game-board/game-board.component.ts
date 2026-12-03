@@ -5,7 +5,7 @@ import { debounceTime, takeUntil } from 'rxjs/operators';
 import { GameStateService } from '../../../../core/services/game-state.service';
 import { SignalrService } from '../../../../core/services/signalr.service';
 import { ContentService } from '../../../../core/services/content.service';
-import { GameState, PlayerInfo } from '../../../../models/game-state.model';
+import { BoardMove, GameState, PlayerInfo } from '../../../../models/game-state.model';
 import {
   CharacterInfo, DIFFICULTY_LABEL, DialogueDto, Difficulty, VenueInfo, WuxiaContent
 } from '../../../../models/content.model';
@@ -21,7 +21,18 @@ const GAME_OVER_REASON: Record<string, string> = {
   Forfeit: '一方投降或中途離開',
   Disconnect: '一方斷線未歸',
   Timeout: '閒置過久，輪到的一方超時判負',
+  Checkmate: '將死',
+  PerpetualCheck: '長將違例判負',
+  PerpetualChase: '長捉違例判負',
+  Repetition: '重複局面，雙方不變作和',
+  NaturalLimit: '60 回合沒有吃子',
+  Stalemate: '困斃：無子可動',
+  Insufficient: '雙方都沒有能過河進攻的棋子',
+  MoveLimit: '已達總步數上限',
 };
+
+/** 象棋棋盤較高：畫面高度低於此值時隱藏場地卡片（與 scss 的 @media 一致）。 */
+const XIANGQI_COMPACT_HEIGHT = 900;
 
 /** 視為手機直向的寬度（px），與 scss 的 @media 斷點一致。 */
 const NARROW_SCREEN = 500;
@@ -156,7 +167,11 @@ export class GameBoardComponent implements OnInit, AfterViewInit, OnDestroy {
   ngOnInit(): void {
     this.subs.add(
       this.gameStateService.state$.subscribe(s => {
+        const variantChanged = s?.variant !== this.state?.variant;
         this.state = s;
+        if (variantChanged) this.computeCellSize();
+        // 象棋沒有「久無進展」門檻，真人對真人隨時可以提和
+        if (s?.variant === 'Xiangqi' && s.status === GameStatus.InProgress) this.canProposeDraw = this.drawAllowed;
         if (s?.status === GameStatus.Finished) {
           this.selectedRow = -1;
           this.selectedCol = -1;
@@ -232,6 +247,7 @@ export class GameBoardComponent implements OnInit, AfterViewInit, OnDestroy {
     this.subs.add(
       this.signalr.onPieceMoved$.subscribe(dto => {
         if (dto.perpetualChaseWarning) this.showError('⚠️ 禁止長追！');
+        if (dto.repetitionWarning) this.onRepetitionWarning(dto.repetitionWarning, dto.nextTurnConnectionId);
         if (dto.idleMoveWarning) this.onIdleWarning();
         clearTimeout(this.moveAnimTimer);
         this.moveAnim = null;
@@ -375,6 +391,18 @@ export class GameBoardComponent implements OnInit, AfterViewInit, OnDestroy {
       : '⚠️ 30步無進展，50步和局', 4000);
   }
 
+  /** 象棋：剛走子的一方正在長將或長捉，下一次重複就會判負。 */
+  private onRepetitionWarning(kind: 'Check' | 'Chase', nextTurnId: string): void {
+    const what = kind === 'Check' ? '長將' : '長捉';
+    const mover = this.state?.players.find(p => p.connectionId !== nextTurnId) ?? null;
+    const who = this.isSpectator ? this.characterOf(mover)?.name ?? ''
+      : mover?.connectionId === this.state?.myConnectionId ? '你' : '對手';
+    this.showError(`⚠️ ${who}${what}中，再重複將判負`, 6000);
+  }
+
+  /** 手機上棋譜以按鈕開合；寬螢幕固定顯示在右側。 */
+  moveListOpen = false;
+
   /** 和局需由對手同意，只開放給真人對真人。 */
   get drawAllowed(): boolean {
     return !this.isSpectator && !!this.topPlayer && !this.topPlayer.isAi;
@@ -507,6 +535,28 @@ export class GameBoardComponent implements OnInit, AfterViewInit, OnDestroy {
     setTimeout(() => this.shake = true);          // 重新觸發震動動畫
     clearTimeout(this.ultimateTimer);
     this.ultimateTimer = setTimeout(() => { this.ultimate = null; this.shake = false; }, GameBoardComponent.ULTIMATE_MS);
+  }
+
+  // ── 象棋 ─────────────────────────────────────────────────
+
+  get isXiangqi(): boolean { return this.state?.variant === 'Xiangqi'; }
+
+  /** 下方玩家執黑時棋盤旋轉，自己（觀戰時為玩家A）永遠在下方。 */
+  get boardFlipped(): boolean { return this.bottomPlayer?.color === PieceColor.Black; }
+
+  get canMoveNow(): boolean {
+    return !this.ultimate && !!this.state && this.state.isMyTurn && this.state.status === GameStatus.InProgress;
+  }
+
+  /** 正被將軍的一方：下一手方。 */
+  get checkedColor(): PieceColor | null {
+    const s = this.state;
+    if (!s?.inCheck) return null;
+    return s.players.find(p => p.connectionId === s.currentTurnConnectionId)?.color ?? null;
+  }
+
+  onXiangqiMove(m: BoardMove): void {
+    this.signalr.movePiece(m.fromRow, m.fromCol, m.toRow, m.toCol);
   }
 
   get rows(): number[] { return [0, 1, 2, 3]; }
@@ -784,6 +834,7 @@ export class GameBoardComponent implements OnInit, AfterViewInit, OnDestroy {
     this.canProposeDraw = false; this.drawPending = false; this.drawProposed = false;
     this.tournamentDraw = null;
     this.selectedRow = this.selectedCol = -1;
+    this.moveListOpen = false;
     this.showVenueIntro = true;
     clearTimeout(this.introTimer);
     this.introTimer = setTimeout(() => this.showVenueIntro = false, 3200);
@@ -840,6 +891,14 @@ export class GameBoardComponent implements OnInit, AfterViewInit, OnDestroy {
     // 橫向佔用：wrapper padding(2×pad) + board border(8) + board padding(2) + gap×7(7)
     // 縱向佔用：header(≈52) + wrapper padding(2×pad) + board border(8) + board padding(2) + gap×3(3) + 吃子清單(標題列＋棋子 ≈60)
     //          + 上下人物面板(2×62) + 面板間距(2×8) + 場地卡片(≈64＋間距 8)
+    if (this.isXiangqi) {
+      // 9 欄 10 列、外框 8px；高度不足時隱藏場地卡片（見 scss），多留給棋盤
+      const compact = vh < XIANGQI_COMPACT_HEIGHT;
+      const used = 2 * padY + (compact ? 262 : 334);
+      const size = Math.min(Math.floor((vw - 2 * padX - 12) / 9), Math.floor((vh - used) / 10));
+      this.cellSize = Math.min(Math.max(size, 26), 64);
+      return;
+    }
     const hUsed = 2 * padX + 17;
     const vUsed = 2 * padY + 337;
     const byW = Math.floor((vw - hUsed) / 8);

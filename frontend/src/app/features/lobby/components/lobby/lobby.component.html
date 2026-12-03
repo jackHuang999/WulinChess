@@ -53,6 +53,7 @@
           <p class="venue-desc">{{ v.description }}</p>
           <!-- 對戰中：雙方各一行；等待對手：建立者一行＋等待挑戰者 -->
           <div class="venue-players" *ngIf="venueState(v.id) !== 'Empty'">
+            <div class="vp-row vp-wait">【{{ venueVariantText(v.id) }}】</div>
             <div class="vp-row" *ngFor="let s of seatedOf(v.id)">
               <app-avatar [character]="character(s.characterId)" [size]="24"></app-avatar>
               <span class="vp-name">{{ character(s.characterId)?.name ?? '無名氏' }}</span>
@@ -103,6 +104,15 @@
         <li [class.active]="step === 'seatB'">② 玩家B</li>
       </ol>
 
+      <ng-container *ngIf="step === 'seatA'">
+        <h3>棋種</h3>
+        <div class="chip-row">
+          <button type="button" class="chip" *ngFor="let v of variants"
+                  [class.selected]="variant === v.id"
+                  (click)="setVariant(v.id)">{{ v.label }}</button>
+        </div>
+      </ng-container>
+
       <h3 class="seat-title">{{ seatNames[seatIndex] }}</h3>
 
       <div class="chip-row type-toggle">
@@ -152,7 +162,7 @@
 
 
       <div class="matchup" *ngIf="step === 'seatB'">
-        <span class="label">{{ venue.name }}</span>
+        <span class="label">{{ venue.name }}・{{ variant === 'Xiangqi' ? '象棋' : '暗棋' }}</span>
         {{ seatSummary(0) }} <span class="vs">對</span> {{ seatSummary(1) }}
       </div>
 

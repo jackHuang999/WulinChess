@@ -42,7 +42,7 @@
   grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
   gap: 0.8rem;
 
-  @media (min-width: 1400px) { grid-template-columns: repeat(var(--wide-cols, 5), 1fr); }
+  @media (min-width: 1400px) { grid-template-columns: repeat(var(--wide-cols, 5), minmax(0, 1fr)); }
 }
 
 .venue {
@@ -63,6 +63,9 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 0.4rem;
+
+  .variant { margin-right: auto; font-size: 0.7rem; opacity: 0.75; }
 
   .venue-name { font-weight: bold; font-size: 1.05rem; color: var(--venue-primary); }
   .badge {
@@ -78,6 +81,7 @@
 
 .players {
   display: flex;
+  flex-wrap: wrap;   // 名字放不下時換行，不截斷
   align-items: center;
   gap: 0.35rem;
   min-height: 30px;
@@ -139,6 +143,40 @@
     font-size: 0.8rem;
     opacity: 0.6;
   }
+}
+
+// 象棋 9×10：縮窄寬度，卡片高度才不會比暗棋高出太多。底板為整片木色，格線由 SVG 畫
+.mini-board.xiangqi {
+  position: relative;
+  align-self: center;
+  width: 62%;
+  grid-template-columns: repeat(9, 1fr);
+  gap: 0;
+  padding: 0;
+  background: #c99a4a;
+
+  .lines {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+
+    line, path {
+      stroke: #4a2800;
+      stroke-width: 1px;
+      vector-effect: non-scaling-stroke;
+      fill: none;
+    }
+    text {
+      fill: #5a3200;
+      font-size: 0.55px;
+      font-weight: 900;
+      text-anchor: middle;
+    }
+  }
+
+  .mini-cell { position: relative; background: transparent; }
+  .mini-piece { width: 92%; height: 92%; font-size: 6.2cqw; }
 }
 
 .mini-cell {

@@ -1,0 +1,49 @@
+<div class="xq-board">
+  <svg class="grid" viewBox="0 0 9 10" aria-hidden="true">
+    <line *ngFor="let y of horizontals" x1="0.5" x2="8.5" [attr.y1]="y" [attr.y2]="y" />
+    <line x1="0.5" x2="0.5" y1="0.5" y2="9.5" />
+    <line x1="8.5" x2="8.5" y1="0.5" y2="9.5" />
+    <!-- 中間的直線在河界斷開 -->
+    <ng-container *ngFor="let x of innerFiles">
+      <svg:line [attr.x1]="x" [attr.x2]="x" y1="0.5" y2="4.5" />
+      <svg:line [attr.x1]="x" [attr.x2]="x" y1="5.5" y2="9.5" />
+    </ng-container>
+    <!-- 九宮斜線 -->
+    <path d="M3.5 0.5 L5.5 2.5 M5.5 0.5 L3.5 2.5 M3.5 7.5 L5.5 9.5 M5.5 7.5 L3.5 9.5" />
+    <rect class="frame" x="0.38" y="0.38" width="8.24" height="9.24" />
+    <text x="2.5" y="5.2">楚 河</text>
+    <text x="6.5" y="5.2">漢 界</text>
+  </svg>
+
+  <div class="points">
+    <button type="button" class="point" *ngFor="let p of points; trackBy: trackPoint"
+            [attr.data-row]="p.row" [attr.data-col]="p.col"
+            [class.last-from]="isLastFrom(p)" [class.last-to]="isLastTo(p)"
+            [class.target]="isTarget(p)" [class.occupied]="!cell(p).isEmpty"
+            [class.checked]="isCheckedGeneral(p)"
+            [class.arriving]="isArriving(p)" [class.captured]="isCaptured(p)"
+            [class.movable]="isMovable(p)" [class.drag-over]="isDragOver(p)"
+            [style.--mx]="isArriving(p) ? offset('x') : null"
+            [style.--my]="isArriving(p) ? offset('y') : null"
+            [attr.tabindex]="canMove ? 0 : -1"
+            (click)="onPoint(p)"
+            (pointerdown)="onPointerDown($event, p)"
+            (pointermove)="onPointerMove($event)"
+            (pointerup)="onPointerUp($event)"
+            (pointercancel)="cancelDrag()">
+      <app-chess-cell *ngIf="!cell(p).isEmpty"
+        [cell]="cell(p)" [isSelected]="isSelected(p)" [isHighlighted]="isTarget(p)" [isDragging]="isDragSource(p)">
+      </app-chess-cell>
+    </button>
+  </div>
+
+  <div class="dim" *ngIf="dimmed"></div>
+  <div class="check-banner" *ngIf="checkedColor">將軍</div>
+  <!-- 開局場地氛圍等疊加內容 -->
+  <ng-content></ng-content>
+</div>
+
+<!-- 拖曳中跟著指標移動的棋子。放在棋盤外：棋盤有 3D 傾斜，裡面的 fixed 定位會跟著跑掉 -->
+<div class="drag-ghost" *ngIf="dragFrom" [style.left.px]="ghost.x" [style.top.px]="ghost.y">
+  <app-chess-cell [cell]="cell(dragFrom)"></app-chess-cell>
+</div>

@@ -15,7 +15,7 @@ public record MatchSeatDto(string Type, string? CharacterId, string? Difficulty)
 public record SeatInfoDto(string CharacterId, bool IsAi, string? Difficulty, bool IsPending);
 
 /// <summary>State：Empty | Waiting | Playing。Seats 依序為玩家 A、B。</summary>
-public record VenueStatusDto(string VenueId, string State, List<SeatInfoDto> Seats);
+public record VenueStatusDto(string VenueId, string State, List<SeatInfoDto> Seats, string Variant = "Dark");
 
 public record DialogueDto(string RoomId, string ConnectionId, string CharacterId, string Event, string Text);
 
@@ -31,4 +31,5 @@ public record VenueOverviewDto(
     List<BoardCellDto>? Board,
     List<OverviewPlayerDto> Players,
     bool IsDraw,
-    int Spectators);
+    int Spectators,
+    string Variant = "Dark");

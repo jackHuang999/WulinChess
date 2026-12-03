@@ -1,0 +1,166 @@
+.xq-board {
+  position: relative;
+  width: calc(var(--cell-size) * 9);
+  height: calc(var(--cell-size) * 10);
+  box-sizing: content-box;
+  border: 4px solid var(--venue-frame, #2a1400);
+  border-radius: 6px;
+  // 玩家視角的立體感：以下緣為軸往後傾 12 度（暗棋為 20 度），靠近自己的下緣較寬、對手那側較窄。
+  // 視距隨格子大小等比例（上緣約為下緣的 90%）；scaleY 補回傾斜後縮短的高度
+  transform: perspective(calc(var(--cell-size) * 20)) rotateX(12deg) scaleY(1.05);
+  transform-origin: 50% 100%;
+  // 傾斜後視覺高度比版面少，往上拉回，避免與上方人物面板之間留下空白
+  margin-top: calc(var(--cell-size) * -0.52);
+  background: radial-gradient(ellipse at 45% 40%, #e6c27a, #c99a4a 70%, #a97c34);
+  box-shadow:
+    0 0 0 2px color-mix(in srgb, var(--venue-primary, #c88c28) 45%, transparent),
+    0 8px 24px rgba(0, 0, 0, 0.65);
+  user-select: none;
+}
+
+.grid {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+
+  line, path, .frame {
+    stroke: #4a2800;
+    stroke-width: 1px;
+    vector-effect: non-scaling-stroke;
+    fill: none;
+  }
+  .frame { stroke-width: 2px; }
+  text {
+    fill: #5a3200;
+    font-size: 0.5px;
+    font-weight: 900;
+    text-anchor: middle;
+    opacity: 0.75;
+  }
+}
+
+.points {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: repeat(9, var(--cell-size));
+  grid-auto-rows: var(--cell-size);
+}
+
+.point {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: none;
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+
+  app-chess-cell { display: block; position: relative; z-index: 1; }
+
+  // 可操作的棋子：觸控拖曳時不讓瀏覽器捲動或縮放頁面
+  &.movable { touch-action: none; cursor: grab; }
+  &.movable app-chess-cell ::ng-deep .cell { cursor: grab; }
+
+  &.drag-over {
+    background: radial-gradient(circle, rgba(255, 235, 140, 0.75), transparent 70%);
+  }
+  // 棋子要壓在交叉點上：只保留圓柱側面所需的位移
+  ::ng-deep .cell { margin-bottom: calc(var(--cell-size) * 0.09); }
+
+  // 可走到的空點：綠點；可吃的棋子由 app-chess-cell 的高亮圈表示
+  &.target:not(.occupied)::after {
+    content: '';
+    width: 34%;
+    height: 34%;
+    border-radius: 50%;
+    background: rgba(40, 150, 40, 0.8);
+    box-shadow: 0 0 8px rgba(80, 220, 80, 0.9);
+  }
+
+  // 上一步：起點與終點的方框
+  &.last-from::before, &.last-to::before {
+    content: '';
+    position: absolute;
+    inset: 2%;
+    border: 2px solid rgba(30, 90, 200, 0.9);
+    border-radius: 6px;
+    pointer-events: none;
+  }
+  &.last-from::before { border-style: dashed; }
+
+  &.checked app-chess-cell { animation: checked-pulse 0.8s ease-in-out infinite alternate; }
+
+  &.arriving app-chess-cell { z-index: 3; animation: piece-slide 0.4s ease-out; }
+
+  &.captured::after {
+    content: '';
+    position: absolute;
+    inset: 8%;
+    border-radius: 50%;
+    z-index: 4;
+    pointer-events: none;
+    background: radial-gradient(circle, rgba(255, 248, 120, 0.95), rgba(255, 140, 0, 0.8) 40%, rgba(220, 40, 0, 0.4) 68%, transparent);
+    animation: burst 0.55s ease-out forwards;
+  }
+}
+
+.drag-ghost {
+  position: fixed;
+  z-index: 1000;
+  pointer-events: none;
+  transform: translate(-50%, -50%) scale(1.15);
+  opacity: 0.9;
+  filter: drop-shadow(0 8px 10px rgba(0, 0, 0, 0.55));
+}
+
+.dim {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  pointer-events: none;
+  background: rgba(0, 0, 0, 0.14);
+}
+
+// 顯示在河界中央
+.check-banner {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 20;
+  pointer-events: none;
+  padding: 0.05em 0.7em;
+  border-radius: 999px;
+  font-size: calc(var(--cell-size) * 0.5);
+  font-weight: 900;
+  letter-spacing: 0.3em;
+  text-indent: 0.3em;
+  white-space: nowrap;
+  color: #fff3d0;
+  background: rgba(165, 20, 20, 0.94);
+  border: 2px solid #ffd24a;
+  animation: banner-in 0.3s ease-out;
+}
+
+@keyframes piece-slide {
+  from { transform: translate(var(--mx, 0), var(--my, 0)); }
+  to   { transform: translate(0, 0); }
+}
+@keyframes checked-pulse {
+  from { filter: drop-shadow(0 0 2px #ff2a2a); transform: scale(1); }
+  to   { filter: drop-shadow(0 0 10px #ff2a2a); transform: scale(1.1); }
+}
+@keyframes burst {
+  0%   { transform: scale(0.15); opacity: 1; }
+  55%  { transform: scale(1.6);  opacity: 0.85; }
+  100% { transform: scale(2.6);  opacity: 0; }
+}
+@keyframes banner-in {
+  from { opacity: 0; transform: translate(-50%, -50%) scale(1.8); }
+  to   { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+}

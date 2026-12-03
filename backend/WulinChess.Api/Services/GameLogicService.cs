@@ -5,8 +5,16 @@ using WulinChess.Api.Services.Interfaces;
 
 namespace WulinChess.Api.Services;
 
+/// <summary>暗棋規則。</summary>
 public class GameLogicService : IGameLogicService
 {
+    public GameVariant Variant => GameVariant.Dark;
+
+    public Piece?[,] CreateBoard() => DarkBoardFactory.CreateShuffledBoard();
+
+    /// <summary>暗棋開局時顏色未定（第一次翻牌才分配），不需額外設定。</summary>
+    public void StartGame(GameRoom room) { }
+
     // 吃子等級（數字越大等級越高）
     private static readonly Dictionary<PieceType, int> Rank = new()
     {
@@ -25,7 +33,7 @@ public class GameLogicService : IGameLogicService
     {
         if (!IsCurrentTurn(room, connectionId))
             return (false, "尚未輪到您行動");
-        if (row < 0 || row > 3 || col < 0 || col > 7)
+        if (!InBounds(room.Board, row, col))
             return (false, "超出棋盤範圍");
 
         var piece = room.Board[row, col];
@@ -84,7 +92,7 @@ public class GameLogicService : IGameLogicService
     {
         if (!IsCurrentTurn(room, connectionId))
             return (false, "尚未輪到您行動");
-        if (!InBounds(fromRow, fromCol) || !InBounds(toRow, toCol))
+        if (!InBounds(room.Board, fromRow, fromCol) || !InBounds(room.Board, toRow, toCol))
             return (false, "超出棋盤範圍");
 
         var from = room.Board[fromRow, fromCol];
@@ -167,8 +175,8 @@ public class GameLogicService : IGameLogicService
     public string? CheckWinner(GameRoom room)
     {
         // 棋盤上仍有暗棋時不可判定勝負
-        for (int r = 0; r < 4; r++)
-            for (int c = 0; c < 8; c++)
+        for (int r = 0; r < room.Board.GetLength(0); r++)
+            for (int c = 0; c < room.Board.GetLength(1); c++)
                 if (room.Board[r, c]?.IsFaceDown == true)
                     return null;
 
@@ -177,8 +185,8 @@ public class GameLogicService : IGameLogicService
         {
             if (player.Color == null) continue;
             bool hasAnyPiece = false;
-            for (int r = 0; r < 4; r++)
-                for (int c = 0; c < 8; c++)
+            for (int r = 0; r < room.Board.GetLength(0); r++)
+                for (int c = 0; c < room.Board.GetLength(1); c++)
                     if (room.Board[r, c]?.Color == player.Color)
                     { hasAnyPiece = true; break; }
             if (!hasAnyPiece)
@@ -196,8 +204,8 @@ public class GameLogicService : IGameLogicService
     private static bool IsCurrentTurn(GameRoom room, string connectionId) =>
         room.CurrentTurnConnectionId == connectionId;
 
-    private static bool InBounds(int row, int col) =>
-        row >= 0 && row <= 3 && col >= 0 && col <= 7;
+    private static bool InBounds(Piece?[,] board, int row, int col) =>
+        row >= 0 && row < board.GetLength(0) && col >= 0 && col < board.GetLength(1);
 
     private static bool IsAdjacent(int r1, int c1, int r2, int c2) =>
         (Math.Abs(r1 - r2) == 1 && c1 == c2) ||
@@ -271,8 +279,8 @@ public class GameLogicService : IGameLogicService
     private static bool CheckAutoDraw(GameRoom room)
     {
         // 有暗棋尚未翻開，不判定
-        for (int r = 0; r < 4; r++)
-            for (int c = 0; c < 8; c++)
+        for (int r = 0; r < room.Board.GetLength(0); r++)
+            for (int c = 0; c < room.Board.GetLength(1); c++)
                 if (room.Board[r, c]?.IsFaceDown == true)
                     return false;
 
@@ -289,14 +297,14 @@ public class GameLogicService : IGameLogicService
     {
         // 統計棋盤上所有明牌棋子總數（含雙方）
         int totalPieces = 0;
-        for (int r = 0; r < 4; r++)
-            for (int c = 0; c < 8; c++)
+        for (int r = 0; r < room.Board.GetLength(0); r++)
+            for (int c = 0; c < room.Board.GetLength(1); c++)
                 if (room.Board[r, c] is { IsFaceDown: false })
                     totalPieces++;
 
-        for (int r = 0; r < 4; r++)
+        for (int r = 0; r < room.Board.GetLength(0); r++)
         {
-            for (int c = 0; c < 8; c++)
+            for (int c = 0; c < room.Board.GetLength(1); c++)
             {
                 var piece = room.Board[r, c];
                 if (piece == null || piece.IsFaceDown || piece.Color != color) continue;
@@ -320,8 +328,8 @@ public class GameLogicService : IGameLogicService
 
     private static bool HasOpponentPiece(GameRoom room, PieceColor myColor)
     {
-        for (int r = 0; r < 4; r++)
-            for (int c = 0; c < 8; c++)
+        for (int r = 0; r < room.Board.GetLength(0); r++)
+            for (int c = 0; c < room.Board.GetLength(1); c++)
             {
                 var p = room.Board[r, c];
                 if (p is { IsFaceDown: false } && p.Color != myColor)
@@ -332,8 +340,8 @@ public class GameLogicService : IGameLogicService
 
     private static bool CanCaptureAnyOpponent(GameRoom room, PieceType myType, PieceColor myColor)
     {
-        for (int r = 0; r < 4; r++)
-            for (int c = 0; c < 8; c++)
+        for (int r = 0; r < room.Board.GetLength(0); r++)
+            for (int c = 0; c < room.Board.GetLength(1); c++)
             {
                 var p = room.Board[r, c];
                 if (p is { IsFaceDown: false } && p.Color != myColor)
@@ -348,8 +356,8 @@ public class GameLogicService : IGameLogicService
     private static bool HasAnyLegalMove(GameRoom room, string connectionId)
     {
         // 棋盤上有暗棋時，當前玩家可翻牌，永遠有合法動作
-        for (int r = 0; r < 4; r++)
-            for (int c = 0; c < 8; c++)
+        for (int r = 0; r < room.Board.GetLength(0); r++)
+            for (int c = 0; c < room.Board.GetLength(1); c++)
                 if (room.Board[r, c]?.IsFaceDown == true)
                     return true;
 
@@ -358,9 +366,9 @@ public class GameLogicService : IGameLogicService
 
         var myColor = player.Color.Value;
 
-        for (int r = 0; r < 4; r++)
+        for (int r = 0; r < room.Board.GetLength(0); r++)
         {
-            for (int c = 0; c < 8; c++)
+            for (int c = 0; c < room.Board.GetLength(1); c++)
             {
                 var piece = room.Board[r, c];
                 if (piece == null || piece.IsFaceDown || piece.Color != myColor) continue;
@@ -385,7 +393,7 @@ public class GameLogicService : IGameLogicService
         for (int i = 0; i < 4; i++)
         {
             int nr = r + dr[i], nc = c + dc[i];
-            if (!InBounds(nr, nc)) continue;
+            if (!InBounds(room.Board, nr, nc)) continue;
             var target = room.Board[nr, nc];
             if (target == null) return true; // 可移至空格
             if (target.IsFaceDown) continue; // 明棋才能吃
@@ -402,7 +410,7 @@ public class GameLogicService : IGameLogicService
             int nr = r + dir[0], nc = c + dir[1];
             int between = 0;
             bool adjacent = true;
-            for (; InBounds(nr, nc); adjacent = false)
+            for (; InBounds(room.Board, nr, nc); adjacent = false)
             {
                 var t = room.Board[nr, nc];
                 if (t == null)

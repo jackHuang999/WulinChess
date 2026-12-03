@@ -1,3 +1,4 @@
+import { GameVariant } from './enums';
 import { BoardCellDto } from './game-state.model';
 
 export interface CharacterInfo {
@@ -56,6 +57,7 @@ export interface VenueStatus {
   venueId: string;
   state: VenueState;
   seats: SeatInfo[];
+  variant: GameVariant;
 }
 
 /** 建立對局時送給伺服器的座位設定；第二個真人座位由加入者自選角色（characterId 為 null）。 */
@@ -91,4 +93,5 @@ export interface VenueOverview {
   players: OverviewPlayer[];
   isDraw: boolean;
   spectators: number;
+  variant: GameVariant;
 }

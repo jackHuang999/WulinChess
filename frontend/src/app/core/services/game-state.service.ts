@@ -2,7 +2,7 @@ import { Injectable, OnDestroy } from '@angular/core';
 import { BehaviorSubject, Subscription } from 'rxjs';
 import { map } from 'rxjs/operators';
 import { BoardCell } from '../../models/board-cell.model';
-import { PieceColor, PieceType, GameStatus } from '../../models/enums';
+import { PieceColor, PieceType, GameStatus, GameVariant } from '../../models/enums';
 import {
   BoardCellDto, FlipResultDto, GameState, GameStateDto, MoveResultDto
 } from '../../models/game-state.model';
@@ -40,11 +40,16 @@ export class GameStateService implements OnDestroy {
     const myPlayer = dto.players.find(p => p.connectionId === myId);
     const myColor = myPlayer?.color ? (myPlayer.color as PieceColor) : null;
 
-    const board = this.buildBoard(dto.board);
+    const board = this.buildBoard(dto.board, dto.variant);
 
     this._state$.next({
       roomId: dto.roomId,
       venueId: dto.venueId,
+      variant: dto.variant,
+      inCheck: dto.inCheck,
+      legalMoves: dto.legalMoves ?? [],
+      lastMove: dto.lastMove,
+      moveList: dto.moveList ?? [],
       tournamentId: dto.tournamentId ?? null,
       isSpectator: !myPlayer,
       status: dto.status as GameStatus,
@@ -122,6 +127,11 @@ export class GameStateService implements OnDestroy {
     this._state$.next({
       ...state,
       board: newBoard,
+      inCheck: dto.inCheck,
+      legalMoves: dto.legalMoves ?? [],
+      lastMove: { fromRow: dto.fromRow, fromCol: dto.fromCol, toRow: dto.toRow, toCol: dto.toCol },
+      // 來源格已空表示盤面已含這一步（同上），記譜也不重複加
+      moveList: dto.notation && !state.board[dto.fromRow][dto.fromCol].isEmpty ? [...state.moveList, dto.notation] : state.moveList,
       currentTurnConnectionId: dto.nextTurnConnectionId,
       isMyTurn: dto.nextTurnConnectionId === myId,
       status: dto.winnerId ? GameStatus.Finished : state.status,
@@ -130,8 +140,9 @@ export class GameStateService implements OnDestroy {
 
   // ── 工具 ─────────────────────────────────────────────────
 
-  private buildBoard(cells: BoardCellDto[]): BoardCell[][] {
-    const board: BoardCell[][] = Array.from({ length: 4 }, () => new Array(8));
+  private buildBoard(cells: BoardCellDto[], variant: GameVariant): BoardCell[][] {
+    const [rows, cols] = variant === 'Xiangqi' ? [10, 9] : [4, 8];
+    const board: BoardCell[][] = Array.from({ length: rows }, () => new Array(cols));
     for (const c of cells) {
       board[c.row][c.col] = {
         row: c.row,

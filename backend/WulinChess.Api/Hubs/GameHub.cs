@@ -14,8 +14,7 @@ public class GameHub : Hub
     private static readonly HashSet<string> Difficulties = new(AiPlayerService.Difficulties);
 
     private readonly IGameRoomService _roomService;
-    private readonly IGameLogicService _logicService;
-    private readonly IBoardInitService _boardInitService;
+    private readonly IGameRulesProvider _rules;
     private readonly IAiPlayerService _aiService;
     private readonly GameEventService _events;
     private readonly WuxiaContentService _content;
@@ -23,16 +22,14 @@ public class GameHub : Hub
 
     public GameHub(
         IGameRoomService roomService,
-        IGameLogicService logicService,
-        IBoardInitService boardInitService,
+        IGameRulesProvider rules,
         IAiPlayerService aiService,
         GameEventService events,
         WuxiaContentService content,
         TournamentService tournaments)
     {
         _roomService = roomService;
-        _logicService = logicService;
-        _boardInitService = boardInitService;
+        _rules = rules;
         _aiService = aiService;
         _events = events;
         _content = content;
@@ -55,11 +52,13 @@ public class GameHub : Hub
     /// 第一個真人座位是建立者本人；第二個真人座位留給線上玩家加入（加入者自選角色）；
     /// 沒有真人座位（AI 對 AI）時，建立者在旁觀戰。
     /// </summary>
-    public async Task CreateMatch(string venueId, MatchSeatDto seatA, MatchSeatDto seatB)
+    public async Task CreateMatch(string venueId, MatchSeatDto seatA, MatchSeatDto seatB, string variant)
     {
         var connId = Context.ConnectionId;
         var seats = new[] { seatA, seatB };
         var error = ValidateSeats(venueId, seats);
+        if (!Enum.TryParse<GameVariant>(variant, out var gameVariant) || !Enum.IsDefined(gameVariant))
+            error ??= "不支援的棋種";
         if (error != null) { await SendError("INVALID_SETUP", error); return; }
 
         await _tournaments.CloseOwnedAsync(connId);
@@ -78,7 +77,7 @@ public class GameHub : Hub
 
             if (existing == null)
             {
-                room = _roomService.CreateRoom(venueId, _boardInitService.CreateShuffledBoard());
+                room = _roomService.CreateRoom(venueId, _rules.For(gameVariant));
                 bool creatorSeated = false;
                 for (int i = 0; i < seats.Length; i++)
                 {
@@ -192,10 +191,11 @@ public class GameHub : Hub
         var room = _roomService.GetRoomByConnectionId(connId);
         if (room == null) { await SendError("ROOM_NOT_FOUND", "找不到您的對局"); return; }
 
-        var (isValid, errorMsg) = _logicService.ValidateFlip(room, connId, row, col);
+        var logic = _rules.For(room.Variant);
+        var (isValid, errorMsg) = logic.ValidateFlip(room, connId, row, col);
         if (!isValid) { await SendError("INVALID_FLIP", errorMsg!); return; }
 
-        var result = _logicService.ExecuteFlip(room, row, col);
+        var result = logic.ExecuteFlip(room, row, col);
         await _events.BroadcastFlipAsync(room, result);
         await _aiService.TriggerAiMoveAsync(room);
     }
@@ -206,10 +206,11 @@ public class GameHub : Hub
         var room = _roomService.GetRoomByConnectionId(connId);
         if (room == null) { await SendError("ROOM_NOT_FOUND", "找不到您的對局"); return; }
 
-        var (isValid, errorMsg) = _logicService.ValidateMove(room, connId, fromRow, fromCol, toRow, toCol);
+        var logic = _rules.For(room.Variant);
+        var (isValid, errorMsg) = logic.ValidateMove(room, connId, fromRow, fromCol, toRow, toCol);
         if (!isValid) { await SendError("INVALID_MOVE", errorMsg!); return; }
 
-        var result = _logicService.ExecuteMove(room, fromRow, fromCol, toRow, toCol);
+        var result = logic.ExecuteMove(room, fromRow, fromCol, toRow, toCol);
         var moverType = room.Board[toRow, toCol]!.Type;
         await _events.BroadcastMoveAsync(room, connId, moverType, result);
         await _aiService.TriggerAiMoveAsync(room);
@@ -332,7 +333,7 @@ public class GameHub : Hub
         lock (VenueLock)
         {
             if (room.Status != GameStatus.Finished || !ReferenceEquals(_roomService.GetRoom(room.RoomId), room)) return;
-            room.Board = _boardInitService.CreateShuffledBoard();
+            room.Board = _rules.For(room.Variant).CreateBoard();
             foreach (var p in room.Players)
             {
                 p.Color = null;
@@ -515,9 +516,10 @@ public class GameHub : Hub
         return null;
     }
 
-    private static void StartGame(GameRoom room)
+    private void StartGame(GameRoom room)
     {
         room.CurrentTurnConnectionId = room.Players[Random.Shared.Next(2)].ConnectionId;
+        _rules.For(room.Variant).StartGame(room);
         room.Status = GameStatus.InProgress;
         room.LastActivityAt = DateTime.UtcNow;
     }
