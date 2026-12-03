@@ -17,6 +17,8 @@ export class GameInfoComponent {
   /** 觀戰者（AI 對 AI）：隨時可離開，狀態文字由外部提供。 */
   @Input() spectating = false;
   @Input() statusOverride = '';
+  /** 對局結束後的狀態文字，與結算畫面相同（依 GameOver 的勝方；尚未收到前為空）。 */
+  @Input() resultText = '';
   @Input() errorMsg = '';
   @Input() opponentDisconnected = false;
   @Input() reconnectSeconds = 0;
@@ -46,18 +48,9 @@ export class GameInfoComponent {
 
   get statusText(): string {
     if (this.statusOverride) return this.statusOverride;
-    if (!this.state || this.spectating) return '';
-    if (this.state.status === GameStatus.Finished) {
-      return this.state.players.find(p => p.connectionId === this.state!.currentTurnConnectionId)
-        ? ''
-        : (this.state.myConnectionId === this.getWinnerId() ? '🎉 您獲勝！' : '💀 您落敗');
-    }
+    if (!this.state) return '';
+    if (this.state.status === GameStatus.Finished) return this.resultText;
+    if (this.spectating) return '';
     return this.state.isMyTurn ? '輪到您行動' : '等待對手…';
-  }
-
-  private getWinnerId(): string | undefined {
-    return this.state?.players.find(p =>
-      this.state!.players.filter(q => q.color !== null).length > 0
-    )?.connectionId;
   }
 }

@@ -11,6 +11,9 @@
   </div>
 
   <div class="right">
+    <app-music-toggle></app-music-toggle>
+    <app-sound-toggle></app-sound-toggle>
+
     <button class="btn-moves" *ngIf="showMoveListToggle" (click)="toggleMoveList.emit()">棋譜</button>
 
     <!-- 協議和局（50步後解鎖） -->

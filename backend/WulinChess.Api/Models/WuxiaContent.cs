@@ -34,6 +34,8 @@ public sealed class WuxiaVenue
     public string OpeningLine { get; set; } = string.Empty;
     public VenueTheme Theme { get; set; } = new();
     public string? Background { get; set; }
+    /// <summary>對局頁的背景音樂。</summary>
+    public string? Music { get; set; }
 }
 
 public sealed class VenueTheme

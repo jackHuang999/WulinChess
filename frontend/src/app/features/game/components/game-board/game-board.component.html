@@ -8,6 +8,7 @@
     [state]="state"
     [spectating]="isSpectator"
     [statusOverride]="spectatorStatus"
+    [resultText]="gameOverMsg"
     [errorMsg]="errorMsg"
     [opponentDisconnected]="opponentDisconnected"
     [reconnectSeconds]="reconnectSeconds"
@@ -153,6 +154,7 @@
 
   <!-- 吃將帥：大絕招演出 -->
   <div class="ultimate-overlay" *ngIf="ultimate as u" [attr.data-key]="u.key">
+    <div class="ult-charge"></div>
     <div class="ult-flash"></div>
     <div class="ult-content">
       <app-avatar class="ult-avatar" [character]="u.character" [size]="96"></app-avatar>

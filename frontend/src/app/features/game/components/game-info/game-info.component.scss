@@ -44,6 +44,7 @@
   .disconnect-warning { color: #ffa500; font-size: .85rem; }
 
   .right { flex-shrink: 0; white-space: nowrap; }
+  app-music-toggle, app-sound-toggle { margin-right: .4rem; }
 
   .btn-back {
     padding: .4rem .9rem;

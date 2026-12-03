@@ -169,7 +169,7 @@ public sealed class GameEventService
     }
 
     /// <summary>吃將／帥時，棋步與後續台詞要等大絕招演出播完才送出（略長於前端的 ULTIMATE_MS）。</summary>
-    public static readonly TimeSpan UltimateShowTime = TimeSpan.FromMilliseconds(2700);
+    public static readonly TimeSpan UltimateShowTime = TimeSpan.FromMilliseconds(4000);
 
     public async Task BroadcastMoveAsync(GameRoom room, string moverId, PieceType moverType, MoveResultDto result)
     {

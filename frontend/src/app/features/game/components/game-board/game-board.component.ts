@@ -14,6 +14,8 @@ import { PIECE_LABELS } from '../../../../models/piece-labels';
 import { isVenueTab, isTournamentTab, closeTabOrGoLobby } from '../../../../core/venue-tab';
 import { PlayerPanelComponent } from '../player-panel/player-panel.component';
 import { ConfirmDialogService } from '../../../../core/services/confirm-dialog.service';
+import { SoundService } from '../../../../core/services/sound.service';
+import { MusicService } from '../../../../core/services/music.service';
 
 const BUBBLE_MS = 4000;
 
@@ -41,7 +43,7 @@ const NARROW_SCREEN = 500;
   selector: 'app-game-board',
   standalone: false,
   templateUrl: './game-board.component.html',
-  styleUrls: ['./game-board.component.scss'],
+  styleUrls: ['./game-board.component.scss', './game-board.ultimate.scss'],
 })
 export class GameBoardComponent implements OnInit, AfterViewInit, OnDestroy {
   state: GameState | null = null;
@@ -120,7 +122,7 @@ export class GameBoardComponent implements OnInit, AfterViewInit, OnDestroy {
   content: WuxiaContent | null = null;
   bubbles: Record<string, string> = {};       // connectionId → 目前顯示的台詞
   endLines: { character: CharacterInfo | null; text: string }[] = [];   // 勝負結語
-  /** 吃將帥時的大絕招演出（全畫面招式名稱＋頭像），約 2.6 秒後消失。 */
+  /** 吃將帥時的大絕招演出（全畫面招式名稱＋頭像）：蓄力 2.5 秒後爆發，約 3.9 秒後消失。 */
   ultimate: { key: number; character: CharacterInfo | null; move: string; rest: string; moveLen: number } | null = null;
   /** 正在顯示大絕招台詞的玩家（泡泡改為特殊樣式）。 */
   ultimateSpeaker: string | null = null;
@@ -130,7 +132,7 @@ export class GameBoardComponent implements OnInit, AfterViewInit, OnDestroy {
   private surrenderTimer?: ReturnType<typeof setTimeout>;
   private ultimateTimer?: ReturnType<typeof setTimeout>;
   /** 大絕招演出長度（與 scss 的 ult-overlay 一致；伺服器等它播完才送出棋步）。 */
-  private static readonly ULTIMATE_MS = 2600;
+  private static readonly ULTIMATE_MS = 3900;
   /** 大絕招播完後才冒出的招式台詞泡泡。 */
   private ultimateBubble?: { connectionId: string; timer: ReturnType<typeof setTimeout> };
   /** 罐頭訊息：清單是否展開、送出後冷卻中（3 秒，與伺服器一致）。 */
@@ -168,6 +170,8 @@ export class GameBoardComponent implements OnInit, AfterViewInit, OnDestroy {
     private el: ElementRef,
     private ngZone: NgZone,
     private confirmDialog: ConfirmDialogService,
+    private sound: SoundService,
+    private music: MusicService,
   ) {}
 
   ngOnInit(): void {
@@ -176,6 +180,7 @@ export class GameBoardComponent implements OnInit, AfterViewInit, OnDestroy {
         const variantChanged = s?.variant !== this.state?.variant;
         this.state = s;
         if (variantChanged) this.computeCellSize();
+        this.updateMusic();
         // 象棋沒有「久無進展」門檻，真人對真人隨時可以提和
         // 將死後、結算送達前（絕殺演出中）棋局已結束，按鈕一併收起
         if (s?.variant === 'Xiangqi') this.canProposeDraw = s.status === GameStatus.InProgress && this.drawAllowed;
@@ -185,7 +190,7 @@ export class GameBoardComponent implements OnInit, AfterViewInit, OnDestroy {
         }
       })
     );
-    this.subs.add(this.contentService.content$.subscribe(c => this.content = c));
+    this.subs.add(this.contentService.content$.subscribe(c => { this.content = c; this.updateMusic(); }));
     this.introTimer = setTimeout(() => this.showVenueIntro = false, 3200);
     // 需在 state 訂閱之後，才能以 roomId 過濾掉上一局殘留的台詞
     this.subs.add(this.signalr.onDialogue$.subscribe(d => this.onDialogue(d)));
@@ -225,9 +230,12 @@ export class GameBoardComponent implements OnInit, AfterViewInit, OnDestroy {
           this.gameOverMsg  = '🤝 和局';
           this.gameOverType = 'draw';
         } else if (this.state?.isSpectator) {
-          const winner = this.state.players.find(p => p.connectionId === winnerId) ?? null;
-          this.gameOverMsg  = `🏆 ${this.characterOf(winner)?.name ?? ''} 獲勝`;
-          this.gameOverType = 'win';
+          // 觀戰以下方玩家為視角判定勝負：自由切磋為玩家A、爭霸賽為主玩家
+          const bottom = this.bottomPlayer;
+          const won = winnerId === bottom?.connectionId;
+          const name = this.characterOf(bottom)?.name ?? '';
+          this.gameOverMsg  = won ? `🏆 ${name} 獲勝` : `💀 ${name} 落敗`;
+          this.gameOverType = won ? 'win' : 'lose';
         } else {
           const isWinner = winnerId === this.signalr.connectionId;
           this.gameOverMsg  = isWinner ? '🎉 你贏了！' : '💀 你輸了…';
@@ -255,6 +263,8 @@ export class GameBoardComponent implements OnInit, AfterViewInit, OnDestroy {
     // 吃子動畫：伺服器確認移動後，若為吃子則觸發；同時處理警告訊息
     this.subs.add(
       this.signalr.onPieceMoved$.subscribe(dto => {
+        this.sound.play(dto.isCapture ? 'capture' : 'move');
+        if (dto.inCheck) this.sound.play('check', 250);   // 錯開落子聲
         if (dto.perpetualChaseWarning) this.showError('⚠️ 禁止長追！');
         if (dto.repetitionWarning) this.onRepetitionWarning(dto.repetitionWarning, dto.nextTurnConnectionId);
         if (dto.idleMoveWarning) this.onIdleWarning();
@@ -289,6 +299,7 @@ export class GameBoardComponent implements OnInit, AfterViewInit, OnDestroy {
     // 翻牌警告（翻牌本身重置計數，idleMoveWarning 恆為 false；預留供未來擴充）
     this.subs.add(
       this.signalr.onCardFlipped$.subscribe(dto => {
+        this.sound.play('flip');
         clearTimeout(this.flipAnimTimer);
         this.flipAnimPos = null;
         setTimeout(() => {
@@ -358,6 +369,7 @@ export class GameBoardComponent implements OnInit, AfterViewInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.subs.unsubscribe();
+    this.music.stop();
     this.destroy$.next();
     this.destroy$.complete();
     clearTimeout(this.errorTimer);
@@ -375,6 +387,11 @@ export class GameBoardComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   // ── 人物與場地 ───────────────────────────────────────────
+
+  private updateMusic(): void {
+    const url = this.venue?.music;
+    if (url) this.music.play(url);
+  }
 
   get isSpectator(): boolean { return !!this.state?.isSpectator; }
 
@@ -544,6 +561,8 @@ export class GameBoardComponent implements OnInit, AfterViewInit, OnDestroy {
       moveLen: Math.max([...move].length, 4),
     };
     this.ultimateSpeaker = d.connectionId;
+    this.sound.play('ultimate');
+    this.music.duck(GameBoardComponent.ULTIMATE_MS);
     this.shake = false;
     setTimeout(() => this.shake = true);          // 重新觸發震動動畫
     clearTimeout(this.ultimateTimer);
@@ -791,8 +810,16 @@ export class GameBoardComponent implements OnInit, AfterViewInit, OnDestroy {
     clearTimeout(this.revealTimer);
     this.revealTimer = setTimeout(() => {
       this.gameOverShown = true;
+      this.playResultSound();
       this.startAutoClose();
     }, Math.max(0, this.revealAt - now));
+  }
+
+  /** 勝負音效與結算畫面同時出現；和局不播。 */
+  private playResultSound(): void {
+    if (this.gameOverType !== 'draw') this.music.duck(2500);
+    if (this.gameOverType === 'win') this.sound.play('victory');
+    else if (this.gameOverType === 'lose') this.sound.play('defeat');
   }
 
   /** 結算畫面倒數：場地分頁時間到自動關閉；輸家的上訴按鈕也只在倒數內有效。 */

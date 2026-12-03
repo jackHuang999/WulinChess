@@ -5,6 +5,7 @@ import { SignalrService } from '../../core/services/signalr.service';
 import { ContentService } from '../../core/services/content.service';
 import { GameStateService } from '../../core/services/game-state.service';
 import { ConfirmDialogService } from '../../core/services/confirm-dialog.service';
+import { SoundService } from '../../core/services/sound.service';
 import { CharacterInfo, DIFFICULTY_LABEL, Difficulty, VenueInfo, WuxiaContent } from '../../models/content.model';
 import { GameStatus, VARIANT_LABEL } from '../../models/enums';
 import { StoryKey, Tournament, TournamentMatch, TournamentStories } from '../../models/tournament.model';
@@ -260,6 +261,7 @@ export class TournamentBracketComponent implements OnInit, OnDestroy {
     private contentService: ContentService,
     private gameState: GameStateService,
     private confirmDialog: ConfirmDialogService,
+    private sound: SoundService,
     private router: Router,
     private host: ElementRef<HTMLElement>,
     route: ActivatedRoute,
@@ -492,6 +494,15 @@ export class TournamentBracketComponent implements OnInit, OnDestroy {
     if (t.phase === 'Playing' && t.roomId && game?.roomId === t.roomId && game.status === GameStatus.InProgress)
       this.enterGame(t.roomId);
     if (t.phase === 'Finished') this.signalr.clearTournamentSession();
+    if (t.result === 'Champion') this.cheer(t.id);
+  }
+
+  /** 奪得盟主的歡呼聲，每屆只播一次（重新整理不重播）。 */
+  private cheer(id: string): void {
+    const key = `wulinchess_cheer_${id}`;
+    if (sessionStorage.getItem(key)) return;
+    sessionStorage.setItem(key, '1');
+    this.sound.play('champion');
   }
 
   private lastScrollKey = '';

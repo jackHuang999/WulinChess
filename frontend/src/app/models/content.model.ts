@@ -23,6 +23,8 @@ export interface VenueInfo {
   openingLine: string;
   theme: VenueTheme;
   background: string | null;
+  /** 對局頁的背景音樂。 */
+  music?: string | null;
 }
 
 export interface WuxiaContent {

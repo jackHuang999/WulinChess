@@ -1,6 +1,7 @@
 import { Component, OnDestroy, OnInit } from '@angular/core';
 import { SignalrService } from './core/services/signalr.service';
 import { GameStateService } from './core/services/game-state.service';
+import { SoundService } from './core/services/sound.service';
 
 /** 本次瀏覽（分頁）是否已顯示過開場封面；重新整理不會再出現，關掉分頁後重開才會 */
 const SPLASH_SEEN_KEY = 'wulinchess_splash_seen';
@@ -71,7 +72,8 @@ export class AppComponent implements OnInit, OnDestroy {
   private splashStarted = false;
 
   // GameStateService 須在開局前就訂閱 GameStart，否則對局頁載入時已錯過開局狀態
-  constructor(private signalr: SignalrService, _gameState: GameStateService) {
+  // SoundService 也在此建立：在大廳的第一次點擊就能啟用音訊
+  constructor(private signalr: SignalrService, _gameState: GameStateService, _sound: SoundService) {
     if (this.showSplash) {
       sessionStorage.setItem(SPLASH_SEEN_KEY, '1');
       this.splashFallback = setTimeout(() => this.startSplashTimer(), SPLASH_FALLBACK_MS);
