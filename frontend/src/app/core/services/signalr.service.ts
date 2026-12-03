@@ -43,6 +43,7 @@ export class SignalrService {
   private _venueBoardUpdated$   = new Subject<VenueOverview>();
   private _tournamentUpdate$    = new Subject<Tournament>();
   private _tournamentDraw$      = new Subject<{ lottery: boolean }>();
+  private _tournamentDecided$   = new Subject<{ text: string }>();
 
   onWaitingForOpponent$ = this._waitingForOpponent$.asObservable();
   onGameStart$          = this._gameStart$.asObservable();
@@ -65,6 +66,7 @@ export class SignalrService {
   onVenueBoardUpdated$  = this._venueBoardUpdated$.asObservable();
   onTournamentUpdate$   = this._tournamentUpdate$.asObservable();
   onTournamentDrawAvailable$ = this._tournamentDraw$.asObservable();
+  onTournamentDecided$  = this._tournamentDecided$.asObservable();
 
   get connectionId(): string | null { return this.hub?.connectionId ?? null; }
   get currentRoomId(): string | null { return this._currentRoomId; }
@@ -216,9 +218,10 @@ export class SignalrService {
 
   // ── 武林盟主爭霸賽 ───────────────────────────────────────
 
-  async createTournament(mode: 'Human' | 'Ai', characterId: string, difficulty: string | null): Promise<Tournament | null> {
+  async createTournament(mode: 'Human' | 'Ai', characterId: string, difficulty: string | null,
+    variant: GameVariant): Promise<Tournament | null> {
     this.waitingSetup = null;
-    const t: Tournament | null = await this.hub.invoke('CreateTournament', mode, characterId, difficulty);
+    const t: Tournament | null = await this.hub.invoke('CreateTournament', mode, characterId, difficulty, variant);
     if (t) this.saveTournamentSession(t.id);
     return t;
   }
@@ -319,5 +322,6 @@ export class SignalrService {
     this.hub.on('VenueBoardUpdated',  d => this._venueBoardUpdated$.next(d));
     this.hub.on('TournamentUpdate',   (d: Tournament) => this._tournamentUpdate$.next(d));
     this.hub.on('TournamentDrawAvailable', d => this._tournamentDraw$.next(d));
+    this.hub.on('TournamentDecided',  d => this._tournamentDecided$.next(d));
   }
 }

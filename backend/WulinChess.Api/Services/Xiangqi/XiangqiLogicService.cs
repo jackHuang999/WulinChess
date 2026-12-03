@@ -25,6 +25,7 @@ public class XiangqiLogicService : IGameLogicService
         room.EndReason = null;
         room.PositionHistory.Clear();
         room.MoveList.Clear();
+        room.CheckLineAt.Clear();
         room.PositionHistory.Add(Initial(PositionOf(room)));
     }
 

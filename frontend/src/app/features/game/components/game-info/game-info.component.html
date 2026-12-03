@@ -30,7 +30,7 @@
 
     <!-- 爭霸賽：和局重新再戰／和局抽籤（無暗子後 20 步無進展才出現） -->
     <button class="btn-draw" *ngIf="tournamentDraw && state?.status === GameStatus.InProgress"
-            (click)="tournamentDrawClick.emit()">{{ tournamentDraw.lottery ? '和局抽籤' : '和局重新再戰' }}</button>
+            (click)="tournamentDrawClick.emit()">{{ drawButtonText }}</button>
 
     <button class="btn-resign" (click)="resign.emit()" *ngIf="state?.status === GameStatus.InProgress && !spectating">
       投降

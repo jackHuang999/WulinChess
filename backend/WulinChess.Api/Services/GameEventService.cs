@@ -3,6 +3,7 @@ using WulinChess.Api.Hubs;
 using WulinChess.Api.Models;
 using WulinChess.Api.Models.Enums;
 using WulinChess.Api.Services.Interfaces;
+using WulinChess.Api.Services.Xiangqi;
 using Microsoft.AspNetCore.SignalR;
 
 namespace WulinChess.Api.Services;
@@ -23,6 +24,12 @@ public sealed class GameEventService
 
     /// <summary>爭霸賽：真人對 AI 連續這麼多步無吃子／翻牌且盤面已無暗子，玩家可手動提出「和局重新再戰」。</summary>
     public const int TournamentHumanIdleLimit = 20;
+    /// <summary>象棋爭霸賽：連續這麼多步（30 回合）沒有吃子，真人玩家可手動提出和局重賽。</summary>
+    public const int XiangqiTournamentHumanIdleLimit = 60;
+    /// <summary>爭霸賽真人可手動提和的門檻（依棋種）。</summary>
+    public static int HumanDrawLimit(GameVariant variant) =>
+        variant == GameVariant.Xiangqi ? XiangqiTournamentHumanIdleLimit : TournamentHumanIdleLimit;
+
     /// <summary>爭霸賽：AI 對 AI 連續這麼多步無吃子／翻牌且盤面已無暗子，自動和局重打。</summary>
     public const int TournamentAiIdleLimit = 50;
 
@@ -166,6 +173,12 @@ public sealed class GameEventService
 
     public async Task BroadcastMoveAsync(GameRoom room, string moverId, PieceType moverType, MoveResultDto result)
     {
+        if (room.Variant == GameVariant.Xiangqi)
+        {
+            await BroadcastXiangqiMoveAsync(room, moverId, moverType, result);
+            return;
+        }
+
         PieceType? captured = result.IsCapture && Enum.TryParse<PieceType>(result.CapturedPieceType, out var type)
             ? type : null;
         var mover = room.Players.FirstOrDefault(p => p.ConnectionId == moverId);
@@ -202,9 +215,80 @@ public sealed class GameEventService
             }
         }
 
-        if (result.WinnerId != null) await FinishAsync(room, result.WinnerId, room.EndReason);
+        if (result.WinnerId != null) await FinishAsync(room, result.WinnerId);
         else if (room.TournamentId != null) await CheckTournamentDrawAsync(room);
-        else if (room.Variant == GameVariant.Dark && room.HasAi && room.IdleMoveCount >= AiIdleDrawLimit) await FinishAsync(room, "draw");
+        else if (room.HasAi && room.IdleMoveCount >= AiIdleDrawLimit) await FinishAsync(room, "draw");
+    }
+
+    // ──────────────────────── 象棋 ────────────────────────
+
+    /// <summary>將死後先讓雙方看清這步棋，再放大絕招。</summary>
+    public static readonly TimeSpan MatePause = TimeSpan.FromMilliseconds(900);
+    /// <summary>同一人兩次「將軍」台詞至少間隔的步數。</summary>
+    public const int CheckLineInterval = 6;
+    /// <summary>子力落後超過一車半視為快輸了。</summary>
+    private static readonly int NearDefeatGap = XiangqiEvaluator.PieceValue(PieceType.Chariot) * 3 / 2;
+
+    /// <summary>
+    /// 象棋的棋步廣播。台詞：吃車、將軍（走子方）；快輸了、被炮打掉車馬炮、失車（被吃方）。
+    /// 將死或困斃時依序送出棋步、大絕招，演出播完才結算。
+    /// </summary>
+    private async Task BroadcastXiangqiMoveAsync(GameRoom room, string moverId, PieceType moverType, MoveResultDto result)
+    {
+        PieceType? captured = result.IsCapture && Enum.TryParse<PieceType>(result.CapturedPieceType, out var type)
+            ? type : null;
+        var mover = room.Players.FirstOrDefault(p => p.ConnectionId == moverId);
+        var victim = room.GetOpponent(moverId);
+
+        await Group(room).SendAsync("PieceMoved", result);
+        await PushVenueBoardAsync(room);
+
+        if (result.WinnerId == null)
+        {
+            if (mover != null)
+            {
+                if (captured == PieceType.Chariot) await SayAsync(room, mover, DialogueEvent.CaptureBig);
+                else if (result.InCheck && CheckLineDue(room, moverId)) await SayAsync(room, mover, DialogueEvent.Check);
+            }
+            if (victim != null && captured != null)
+            {
+                if (IsFarBehind(room, victim) && room.NearDefeatSaid.Add(victim.ConnectionId))
+                    await SayAsync(room, victim, DialogueEvent.NearDefeat);
+                else if (moverType == PieceType.Cannon && captured is PieceType.Chariot or PieceType.Horse or PieceType.Cannon)
+                    await SayAsync(room, victim, DialogueEvent.HitByCannon);
+                else if (captured == PieceType.Chariot)
+                    await SayAsync(room, victim, DialogueEvent.LostBig);
+            }
+            // 象棋的和局由規則判定，爭霸賽只需通知真人可以提早提和
+            if (room.TournamentId != null && room.Players.Any(p => p.IsHuman)) await CheckTournamentDrawAsync(room);
+            return;
+        }
+
+        if (mover != null && result.WinnerId == moverId && room.EndReason is "Checkmate" or "Stalemate")
+        {
+            await Task.Delay(MatePause);
+            if (room.Status != GameStatus.InProgress) return;   // 等待期間已因斷線等原因結束
+            if (await SayAsync(room, mover, DialogueEvent.CaptureGeneral)) await Task.Delay(UltimateShowTime);
+            if (room.Status != GameStatus.InProgress) return;
+        }
+        await FinishAsync(room, result.WinnerId, room.EndReason);
+    }
+
+    private static bool CheckLineDue(GameRoom room, string playerId)
+    {
+        int ply = room.MoveHistory.Count;
+        if (room.CheckLineAt.TryGetValue(playerId, out var last) && ply - last < CheckLineInterval) return false;
+        room.CheckLineAt[playerId] = ply;
+        return true;
+    }
+
+    private static bool IsFarBehind(GameRoom room, Player player)
+    {
+        int gap = 0;
+        foreach (var piece in room.Board)
+            if (piece != null && piece.Type != PieceType.General)
+                gap += (piece.Color == player.Color ? -1 : 1) * XiangqiEvaluator.PieceValue(piece.Type);
+        return gap > NearDefeatGap;
     }
 
     /// <summary>
@@ -219,9 +303,9 @@ public sealed class GameEventService
             if (TournamentDrawReady(room, TournamentAiIdleLimit)) await FinishAsync(room, "draw");
             return;
         }
-        if (TournamentDrawReady(room, TournamentHumanIdleLimit))
+        if (TournamentDrawReady(room, HumanDrawLimit(room.Variant)))
             await _hub.Clients.Client(human.ConnectionId).SendAsync("TournamentDrawAvailable",
-                new { lottery = room.TournamentAttempt >= 3 });
+                new { lottery = room.TournamentAttempt >= (room.Variant == GameVariant.Xiangqi ? 2 : 3) });
     }
 
     /// <summary>
@@ -324,7 +408,7 @@ public sealed class GameEventService
     private async Task<bool> SayAsync(GameRoom room, Player speaker, DialogueEvent ev)
     {
         var opponent = room.GetOpponent(speaker.ConnectionId);
-        var text = _content.PickLine(speaker.CharacterId, ev, opponent?.CharacterId);
+        var text = _content.PickLine(speaker.CharacterId, ev, opponent?.CharacterId, room.Variant);
         if (text == null) return false;
         await Group(room).SendAsync("Dialogue",
             new DialogueDto(room.RoomId, speaker.ConnectionId, speaker.CharacterId, ev.ToString(), text));

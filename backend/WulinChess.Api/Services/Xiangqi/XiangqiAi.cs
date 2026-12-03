@@ -9,16 +9,16 @@ namespace WulinChess.Api.Services.Xiangqi;
 /// <summary>象棋 AI：五級強度、開局庫、重複局面迴避。</summary>
 public sealed class XiangqiAi : IVariantAi
 {
-    // 入門弟子 2 層／只算吃子／0.5 秒／最佳分 −150 內隨機；大師兄 4 層／含應將／1 秒／−50 內隨機
+    // 入門弟子 2 層／只算吃子／0.8 秒／最佳分 −150 內隨機；大師兄 3 層／含應將／1.5 秒／−50 內隨機
     public static readonly XiangqiSearch.Profile NormalProfile =
-        new(2, 4, TimeSpan.FromMilliseconds(500), XiangqiKnowledge.Positional, CheckEvasions: false, Margin: 150);
+        new(2, 4, TimeSpan.FromMilliseconds(800), XiangqiKnowledge.Positional, CheckEvasions: false, Margin: 150);
     public static readonly XiangqiSearch.Profile AdvancedProfile =
-        new(4, 8, TimeSpan.FromMilliseconds(1000), XiangqiKnowledge.Full, CheckEvasions: true, Margin: 50);
-    // 掌門人 6 層／2.5 秒／−15 內隨機；一代宗師以時間為限（4 秒）／取最佳。兩者啟用棋形知識、置換表與進階剪枝
+        new(3, 8, TimeSpan.FromMilliseconds(1500), XiangqiKnowledge.Full, CheckEvasions: true, Margin: 50);
+    // 掌門人 4 層／2.5 秒／−15 內隨機；一代宗師 6 層／4 秒／取最佳。兩者啟用棋形知識、置換表與進階剪枝
     public static readonly XiangqiSearch.Profile HardProfile =
-        new(6, 10, TimeSpan.FromMilliseconds(2500), XiangqiKnowledge.Shapes, CheckEvasions: true, Margin: 15, Advanced: true);
+        new(4, 10, TimeSpan.FromMilliseconds(2500), XiangqiKnowledge.Shapes, CheckEvasions: true, Margin: 15, Advanced: true);
     public static readonly XiangqiSearch.Profile MasterProfile =
-        new(32, 10, TimeSpan.FromMilliseconds(4000), XiangqiKnowledge.Shapes, CheckEvasions: true, Margin: 0, Advanced: true);
+        new(6, 10, TimeSpan.FromMilliseconds(4000), XiangqiKnowledge.Shapes, CheckEvasions: true, Margin: 0, Advanced: true);
 
     /// <summary>各級在開局幾步（雙方合計）內查開局庫：大師兄 4 回合、掌門人 8 回合、一代宗師不限。</summary>
     public static int BookPlies(string difficulty) => difficulty switch

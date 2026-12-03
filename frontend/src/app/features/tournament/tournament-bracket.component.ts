@@ -6,7 +6,7 @@ import { ContentService } from '../../core/services/content.service';
 import { GameStateService } from '../../core/services/game-state.service';
 import { ConfirmDialogService } from '../../core/services/confirm-dialog.service';
 import { CharacterInfo, DIFFICULTY_LABEL, Difficulty, VenueInfo, WuxiaContent } from '../../models/content.model';
-import { GameStatus } from '../../models/enums';
+import { GameStatus, VARIANT_LABEL } from '../../models/enums';
 import { StoryKey, Tournament, TournamentMatch, TournamentStories } from '../../models/tournament.model';
 import { closeTabOrGoLobby, isTournamentTab } from '../../core/venue-tab';
 
@@ -34,7 +34,7 @@ interface StoryView {
     <div class="page" *ngIf="t" [style.visibility]="story || !storyChecked ? 'hidden' : null">
       <header>
         <h1>武林盟主爭霸賽</h1>
-        <div class="phase">{{ phaseText }}</div>
+        <div class="phase">{{ variantLabel }}・{{ phaseText }}</div>
         <div class="notice" *ngIf="t.notice && t.phase !== 'Finished'">{{ t.notice }}</div>
       </header>
 
@@ -82,7 +82,8 @@ interface StoryView {
                 <div class="venue">
                   <span>📍 {{ venueName(m.venueId) }}</span>
                   <span class="lottery" *ngIf="m.byLottery">抽籤晉級</span>
-                  <span class="redo" *ngIf="m.redos > 0 && !m.byLottery">和局重打 {{ m.redos }} 次</span>
+                  <span class="lottery" *ngIf="m.byMaterial">子力判定</span>
+                  <span class="redo" *ngIf="m.redos > 0 && !m.byLottery && !m.byMaterial">和局重打 {{ m.redos }} 次</span>
                 </div>
               </div>
             </div>
@@ -415,6 +416,8 @@ export class TournamentBracketComponent implements OnInit, OnDestroy {
     const m = t.rounds.flat().find(x => x.winner >= 0 && x.isMine && !t.entrants[x.winner].isMain);
     return m ? t.roundNames[m.round] : '';
   }
+
+  get variantLabel(): string { return this.t ? VARIANT_LABEL[this.t.variant] : ''; }
 
   get phaseText(): string {
     const t = this.t!;

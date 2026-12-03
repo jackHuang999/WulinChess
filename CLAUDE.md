@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## 專案狀態
 
-暗棋玩法已完成；全盤象棋（明棋）開發中（計畫見 `docs/全盤象棋開發計畫.md`，M0～M5 的程式已完成：象棋可真人對真人、對 AI、AI 對 AI，五級 AI）。技術堆疊如下：
+暗棋玩法已完成；全盤象棋（明棋）開發中（計畫見 `docs/全盤象棋開發計畫.md`，M0～M7 完成）。技術堆疊如下：
 
 - **前端**：Angular 21（TypeScript，NgModule + zone.js），搭配 `@microsoft/signalr` 客戶端
 - **後端**：ASP.NET Core 10（C#），SignalR Hub，記憶體狀態（無資料庫）
@@ -33,7 +33,7 @@ bash build.sh
 
 ### 後端 (ASP.NET Core SignalR)
 
-**棋種抽象**：`GameRoom.Variant`（`Dark`｜`Xiangqi`；爭霸賽只有暗棋）決定盤面尺寸、規則與 AI。規則實作 `IGameLogicService`（暗棋＝`GameLogicService`，起始盤面由 `DarkBoardFactory` 產生），以 `IGameRulesProvider.For(variant)` 取用；AI 實作 `IVariantAi`（暗棋＝`DarkChessAi`／`HardAiSearch`），`AiPlayerService` 只負責落子時機與廣播。新增棋種時各註冊一份即可。象棋規則在 `Services/Xiangqi/`：`XiangqiPosition`（局面、FEN、Zobrist）、`XiangqiMoveGen`（著法與將軍判定，規則與日後的 AI 共用）、`XiangqiLogicService`（勝負與和局，原因記在 `GameRoom.EndReason`）；`RepetitionJudge`（長將、長捉簡化棋例與 60 回合自然限著，規則見計畫書 2.6、2.7）、`XiangqiNotation`（中文記譜，存 `GameRoom.MoveList`）；AI 為 `XiangqiAi`／`XiangqiSearch`（迭代加深 Alpha-Beta）／`XiangqiEvaluator`（掌門人、一代宗師另啟用 `TranspositionTable` 等進階剪枝；開局庫 `XiangqiOpeningBook` 讀 `Content/xiangqi-openings.json`，以中文記譜撰寫，寫錯會在啟動時報錯），`GameRoom.PositionHistory`（局面雜湊、著法性質、是否吃子）供裁定與 AI 避免重複局面。暗棋的 50 步和局只套用於暗棋。`IGameLogicService.StartGame` 在每次開局時呼叫（象棋：先手方執紅）。`Tests` 的 `DarkChessPlayoutTests` 以固定種子重播 300 局比對指紋，刻意修改暗棋規則時才更新期望值。
+**棋種抽象**：`GameRoom.Variant`（`Dark`｜`Xiangqi`）決定盤面尺寸、規則與 AI。規則實作 `IGameLogicService`（暗棋＝`GameLogicService`，起始盤面由 `DarkBoardFactory` 產生），以 `IGameRulesProvider.For(variant)` 取用；AI 實作 `IVariantAi`（暗棋＝`DarkChessAi`／`HardAiSearch`），`AiPlayerService` 只負責落子時機與廣播。新增棋種時各註冊一份即可。象棋規則在 `Services/Xiangqi/`：`XiangqiPosition`（局面、FEN、Zobrist）、`XiangqiMoveGen`（著法與將軍判定，規則與日後的 AI 共用）、`XiangqiLogicService`（勝負與和局，原因記在 `GameRoom.EndReason`）；`RepetitionJudge`（長將、長捉簡化棋例與 60 回合自然限著，規則見計畫書 2.6、2.7）、`XiangqiNotation`（中文記譜，存 `GameRoom.MoveList`）；AI 為 `XiangqiAi`／`XiangqiSearch`（迭代加深 Alpha-Beta）／`XiangqiEvaluator`（掌門人、一代宗師另啟用 `TranspositionTable` 等進階剪枝；開局庫 `XiangqiOpeningBook` 讀 `Content/xiangqi-openings.json`，以中文記譜撰寫，寫錯會在啟動時報錯），`GameRoom.PositionHistory`（局面雜湊、著法性質、是否吃子）供裁定與 AI 避免重複局面。暗棋的 50 步和局只套用於暗棋。`IGameLogicService.StartGame` 在每次開局時呼叫（象棋：先手方執紅）。`Tests` 的 `DarkChessPlayoutTests` 以固定種子重播 300 局比對指紋，刻意修改暗棋規則時才更新期望值。
 
 **`GameRoom` 資料模型**（記憶體儲存，無資料庫）：
 - `Variant` — 棋種
@@ -57,13 +57,14 @@ bash build.sh
 **AI 難度**（以武林身份呈現，代碼由弱到強）：`Easy` 工讀生（隨機）、`Normal` 入門弟子（貪心吃最大）、`Advanced` 大師兄／`Hard` 掌門人／`Master` 一代宗師（共用 `HardAiSearch` Alpha-Beta 搜尋，差別在 `SearchProfile`：搜尋深度上限 2／3／6、吃子延伸 2／4／8、每步思考 0.8／1.8／3.2 秒；第 1 層不受時限）。
 - `WatchOverview()` — 後台總覽頁（`/admin`）訂閱所有場地的即時盤面；總覽資料刻意不含連線 ID（`Reconnect` 以舊連線 ID 認人）
 
-**武俠內容**：20 位人物、12 個場地（即 12 個線上對戰房間）與台詞放在 `backend/WulinChess.Api/Content/wuxia.json`（打包後在執行檔旁的 `Content/`），啟動時載入。人物頭像在 `frontend/src/assets/wuxia/avatars/`（由 `tools/avatar-art/extract_avatars.py` 從 5×4 合成圖 `tools/avatar-art/avatars-sheet.webp` 依序裁出）；12 張場地背景（`frontend/src/assets/wuxia/venues/*.webp`）由 `tools/venue-art/extract_from_sheet.py` 從 GPT 合成圖 `tools/venue-art/venues-sheet.jpg`（4×3、左上角印有場地名）裁出並抹除名稱；`tools/venue-art/draw.py` 是程式繪製的備用 SVG 版本。改完需重新打包。對局頁的背景以柔焦＋壓暗呈現。台詞由伺服器依事件（開局、吃士 `captureBig`、吃將帥放大絕招 `captureGeneral`、將／士被吃 `lostBig`、被炮轟、翻出己方將帥 `flipGeneral`、快輸了 `nearDefeat`（剩 ≤3 子且比對手少 ≥2 子，每局每人一次，優先於同一步的被吃台詞）、勝、負）挑選後以 `Dialogue` 廣播；`{opponent}` 會換成對手名字。棋步、勝負與台詞的廣播集中在 `GameEventService`（真人與 AI 共用）。吃將／帥時順序為：先送 `CaptureGeneral`（前端播大絕招 2.6 秒，期間不接受棋盤操作）→ 伺服器等 `UltimateShowTime`（2.7 秒）→ `PieceMoved`、對手台詞與勝負；招式台詞泡泡在演出結束後才冒出。
+**武俠內容**：20 位人物、12 個場地（即 12 個線上對戰房間）與台詞放在 `backend/WulinChess.Api/Content/wuxia.json`（打包後在執行檔旁的 `Content/`），啟動時載入。人物頭像在 `frontend/src/assets/wuxia/avatars/`（由 `tools/avatar-art/extract_avatars.py` 從 5×4 合成圖 `tools/avatar-art/avatars-sheet.webp` 依序裁出）；12 張場地背景（`frontend/src/assets/wuxia/venues/*.webp`）由 `tools/venue-art/extract_from_sheet.py` 從 GPT 合成圖 `tools/venue-art/venues-sheet.jpg`（4×3、左上角印有場地名）裁出並抹除名稱；`tools/venue-art/draw.py` 是程式繪製的備用 SVG 版本。改完需重新打包。對局頁的背景以柔焦＋壓暗呈現。台詞由伺服器依事件（開局、吃士 `captureBig`、吃將帥放大絕招 `captureGeneral`、將／士被吃 `lostBig`、被炮轟、翻出己方將帥 `flipGeneral`、快輸了 `nearDefeat`（剩 ≤3 子且比對手少 ≥2 子，每局每人一次，優先於同一步的被吃台詞）、勝、負）挑選後以 `Dialogue` 廣播；`{opponent}` 會換成對手名字。棋步、勝負與台詞的廣播集中在 `GameEventService`（真人與 AI 共用）。吃將／帥時順序為：先送 `CaptureGeneral`（前端播大絕招 2.6 秒，期間不接受棋盤操作）→ 伺服器等 `UltimateShowTime`（2.7 秒）→ `PieceMoved`、對手台詞與勝負；招式台詞泡泡在演出結束後才冒出。象棋走另一條路徑（`BroadcastXiangqiMoveAsync`）：台詞事件為吃車 `captureBig`、將軍 `check`（每人間隔 6 步）、快輸了（子力落後超過一車半）、被炮打掉車馬炮、失車 `lostBig`；將死或困斃時順序為 `PieceMoved` → 停 0.9 秒 → `CaptureGeneral` → 演出播完 → `GameOver`；前端結算畫面再延後 3 秒（`MATE_BOARD_MS`）讓雙方看清終局盤面。人物的 `xiangqiLines` 有對應事件時取代 `lines`。
 
 **武林盟主爭霸賽**（規格見 `docs/武林盟主爭霸賽.md`）：8 人淘汰賽（8→4→2→1），由 `TournamentService`（單例，記憶體）在背景推進——顯示對戰表（首次出現時七位對手逐一抽籤動畫；等主玩家按「開戰」，不自動倒數）→ 非主玩家場次各 50% 隨機（先結算但藏起來，主玩家的對局打完才公開）→ 開主玩家的對局 → 勝者晉級。
 - Hub：`CreateTournament(mode, characterId, difficulty)`（`Human` 自己下／`Ai` 代打觀戰）、`GetTournament`、`TournamentReconnect(id, oldConnId)`、`SkipBracket`、`LeaveTournament`、`TournamentDraw`；伺服器推送 `TournamentUpdate`（`phase`：Bracket｜Playing｜Finished）與 `TournamentDrawAvailable`。
 - 賽事對局是 `GameRoom`，`RoomId` 為 `t{賽事id}_{輪次}`、`TournamentId` 有值，**不佔場地**，也不進 `GetVenueStatuses`／`/admin`／`WatchMatch`；`VenueId` 只當背景主題（7 場各抽不同場地）。
 - 對手強度依輪次：`Normal`／`Advanced`／`Master`。和局一律重打（座位對調、重洗棋盤、先手重抽），最多重打 2 次，第 3 次仍和局則抽籤；AI 對 AI 無暗子後 50 步自動和局，真人對 AI 無暗子後 20 步出現手動「和局重新再戰／和局抽籤」。賽事不開放協議和局與上訴。
 - 結束判定經 `GameEventService.GameFinished` 回呼進賽事：真人投降／離開／斷線／逾時＝淘汰；AI 觀戰者離開（`RoomAbandoned`）＝賽事直接結束。賽事不佔房間時不受 `CleanUpService` 的 5 分鐘閒置清理影響，已結束的賽事保留 30 分鐘。
+- 象棋版（規格見 `docs/象棋爭霸賽.md`）：`CreateTournament` 多帶 `variant`，一屆一種棋。和局由象棋規則判定；每場最多打 2 盤（重賽時上一盤黑方改執紅），仍和比終局子力（`XiangqiEvaluator.Material`）、相同抽籤，並送 `TournamentDecided` 給結算畫面。真人連續 60 步無吃子可手動提和；象棋賽事對局閒置逾時為 10 分鐘（`CleanUpService.TimeoutFor`）。上述暗棋的步數規則只適用暗棋賽事。
 - 前端：`/tournament`（設定）、`/tournament/:id`（對戰表）；大廳的「參加爭霸賽」另開分頁（名稱 `wulinchess_tournament`，重複點會回到同一分頁），該分頁內的「返回大廳」改為「關閉分頁」、中途離開賽事後關閉分頁；`SignalrService` 以 sessionStorage `wulinchess_tournament` 記住賽事以重連；對局頁依 `GameState.tournamentId` 調整（無上訴、結束後回對戰表）。
 
 **每次操作的伺服器端驗證**：

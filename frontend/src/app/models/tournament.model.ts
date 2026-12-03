@@ -1,3 +1,5 @@
+import { GameVariant } from './enums';
+
 export interface TournamentEntrant {
   characterId: string;
   isMain: boolean;
@@ -13,6 +15,8 @@ export interface TournamentMatch {
   b: number;
   winner: number;
   byLottery: boolean;
+  /** 象棋：重賽仍和，以終局子力判定。 */
+  byMaterial: boolean;
   redos: number;
   isMine: boolean;
   difficulty: string | null;
@@ -31,6 +35,7 @@ export interface Tournament {
   roomId: string | null;
   /** 對戰表正在等主玩家按「開戰」。 */
   waitingStart: boolean;
+  variant: GameVariant;
 }
 
 /** 內心小劇場的時機：開場、八強勝出、四強勝出、決賽勝出、落敗淘汰。 */

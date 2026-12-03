@@ -185,6 +185,7 @@
     <div class="game-over-card">
       <div class="game-over-text">{{ gameOverMsg }}</div>
       <div class="game-over-reason" *ngIf="gameOverReason">{{ gameOverReason }}</div>
+      <div class="game-over-decision" *ngIf="tournamentDecision">{{ tournamentDecision }}</div>
       <div class="end-lines" *ngIf="endLines.length > 0">
         <div class="end-line" *ngFor="let line of endLines">
           <app-avatar [character]="line.character" [size]="36"></app-avatar>

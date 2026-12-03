@@ -1,7 +1,8 @@
 :host {
   display: block;
   width: 100%;
-  max-width: calc(var(--cell-size, 78px) * 8 + 40px);
+  // --panel-width 由棋盤較窄的棋種（象棋）指定；預設與暗棋棋盤同寬
+  max-width: var(--panel-width, calc(var(--cell-size, 78px) * 8 + 40px));
 }
 
 .player-panel {
@@ -26,8 +27,9 @@
   min-width: 0;
 
   .name-row { display: flex; align-items: baseline; gap: 0.5rem; }
-  .name { font-size: 1.22rem; font-weight: bold; }
-  .tag { font-size: 0.81rem; opacity: 0.55; }
+  // 名字與身份固定一行；空間不足時只截短身份
+  .name { font-size: 1.22rem; font-weight: bold; white-space: nowrap; }
+  .tag { min-width: 0; font-size: 0.81rem; opacity: 0.55; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   // 用半透明文字色而非 opacity，後面的陣營小棋子才能維持原本鮮明的顏色
   .meta { font-size: 0.87rem; color: rgba(245, 222, 179, 0.7); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 }
@@ -53,6 +55,7 @@
 }
 
 .turn {
+  white-space: nowrap;
   font-size: 0.87rem;
   color: var(--venue-primary, #d4a017);
   font-weight: bold;

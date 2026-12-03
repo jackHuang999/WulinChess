@@ -7,6 +7,7 @@ import { closeTabOrGoLobby, isTournamentTab } from '../../core/venue-tab';
 import {
   CharacterInfo, DIFFICULTIES, DIFFICULTY_LABEL, Difficulty, WuxiaContent
 } from '../../models/content.model';
+import { GameVariant, VARIANT_LABEL } from '../../models/enums';
 
 /** 武林盟主爭霸賽的賽事設定：選真人下棋或 AI 代打、選人物（AI 另選強度）。 */
 @Component({
@@ -23,7 +24,14 @@ import {
       <div class="spinner" *ngIf="!content && !errorMsg"></div>
 
       <section class="panel" *ngIf="content">
-        <h2>① 參賽方式</h2>
+        <h2>① 棋種</h2>
+        <div class="diff-row">
+          <button type="button" *ngFor="let v of variants" class="diff variant"
+                  [class.on]="variant === v.id" (click)="variant = v.id">{{ v.label }}</button>
+        </div>
+        <p class="hint" *ngIf="variant === 'Xiangqi'">全盤象棋：和局重賽一次（換色），仍和比終局子力；真人下場超過 10 分鐘沒下棋即淘汰。</p>
+
+        <h2>② 參賽方式</h2>
         <div class="mode-row">
           <button type="button" class="mode" [class.on]="mode === 'Human'" (click)="mode = 'Human'">
             <strong>親自下場</strong>
@@ -43,7 +51,7 @@ import {
           </div>
         </ng-container>
 
-        <h2>② 選擇你的人物</h2>
+        <h2>③ 選擇你的人物</h2>
         <div class="grid">
           <button type="button" class="char" *ngFor="let c of content.characters"
                   [class.on]="characterId === c.id" (click)="pickCharacter(c.id)">
@@ -105,6 +113,8 @@ export class TournamentSetupComponent implements OnInit, OnDestroy {
   readonly difficulties = DIFFICULTIES.map(id => ({ id, label: DIFFICULTY_LABEL[id] }));
   content: WuxiaContent | null = null;
   mode: 'Human' | 'Ai' = 'Human';
+  variant: GameVariant = 'Dark';
+  readonly variants = (['Dark', 'Xiangqi'] as GameVariant[]).map(id => ({ id, label: VARIANT_LABEL[id] }));
   difficulty: Difficulty = 'Advanced';
   characterId = '';
   errorMsg = '';
@@ -150,7 +160,7 @@ export class TournamentSetupComponent implements OnInit, OnDestroy {
     try {
       await this.signalr.ready;
       const t = await this.signalr.createTournament(
-        this.mode, this.characterId, this.mode === 'Ai' ? this.difficulty : null);
+        this.mode, this.characterId, this.mode === 'Ai' ? this.difficulty : null, this.variant);
       if (t) this.router.navigate(['/tournament', t.id]);
       else this.submitting = false;   // 錯誤訊息由 onError$ 顯示
     } catch {

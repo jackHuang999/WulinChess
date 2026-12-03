@@ -38,6 +38,12 @@ export class GameInfoComponent {
 
   GameStatus = GameStatus;
 
+  /** 爭霸賽提和按鈕：重打次數用完時，暗棋抽籤、象棋比子力判定。 */
+  get drawButtonText(): string {
+    if (!this.tournamentDraw?.lottery) return '和局重新再戰';
+    return this.state?.variant === 'Xiangqi' ? '和局判定勝負' : '和局抽籤';
+  }
+
   get statusText(): string {
     if (this.statusOverride) return this.statusOverride;
     if (!this.state || this.spectating) return '';

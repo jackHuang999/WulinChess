@@ -430,15 +430,20 @@ public class GameHub : Hub
 
     // ──────────────────────── 武林盟主爭霸賽 ────────────────────────
 
-    /// <summary>建立爭霸賽。mode：Human（自己下）｜Ai（AI 代打，自己觀戰）；AI 模式需指定強度。</summary>
-    public async Task<TournamentDto?> CreateTournament(string mode, string characterId, string? difficulty)
+    /// <summary>建立爭霸賽。variant：Dark｜Xiangqi；mode：Human（自己下）｜Ai（AI 代打，自己觀戰）；AI 模式需指定強度。</summary>
+    public async Task<TournamentDto?> CreateTournament(string mode, string characterId, string? difficulty, string variant)
     {
         var connId = Context.ConnectionId;
         if (mode != "Human" && mode != "Ai") { await SendError("INVALID_SETUP", "請選擇參賽方式"); return null; }
+        if (!Enum.TryParse<GameVariant>(variant, out var gameVariant) || !Enum.IsDefined(gameVariant))
+        {
+            await SendError("INVALID_SETUP", "不支援的棋種");
+            return null;
+        }
 
         await _tournaments.CloseOwnedAsync(connId);
         await AbandonOtherGamesAsync(connId);
-        var (t, error) = _tournaments.Create(connId, mode == "Human", characterId, difficulty);
+        var (t, error) = _tournaments.Create(connId, mode == "Human", characterId, difficulty, gameVariant);
         if (t == null) { await SendError("INVALID_SETUP", error!); return null; }
         return _tournaments.ToDto(t);
     }

@@ -20,6 +20,9 @@ public sealed class WuxiaCharacter
 
     /// <summary>事件名稱（opening、captureBig…）→ 台詞清單，觸發時隨機取一句。</summary>
     public Dictionary<string, List<string>> Lines { get; set; } = new();
+
+    /// <summary>象棋專用台詞：有對應事件時取代 <see cref="Lines"/>，沒有則沿用通用台詞。</summary>
+    public Dictionary<string, List<string>> XiangqiLines { get; set; } = new();
 }
 
 public sealed class WuxiaVenue

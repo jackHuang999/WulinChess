@@ -101,7 +101,7 @@ public class XiangqiStageBTests
         Assert.NotNull(search.Choose());
 
         Assert.True(watch.Elapsed < TimeSpan.FromSeconds(5), $"花了 {watch.Elapsed}");
-        Assert.True(search.CompletedDepth >= 7, $"只算完 {search.CompletedDepth} 層");
+        Assert.True(search.CompletedDepth == XiangqiAi.MasterProfile.MaxDepth, $"只算完 {search.CompletedDepth} 層");
         Assert.Equal((fen, hash), (position.ToFen(), position.Hash));
     }
 

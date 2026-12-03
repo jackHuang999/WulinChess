@@ -25,6 +25,8 @@ public class GameRoom
     public HashSet<string> Spectators { get; } = new();
     /// <summary>本局已說過「快輸了」台詞的玩家（每人只說一次）。</summary>
     public HashSet<string> NearDefeatSaid { get; } = new();
+    /// <summary>象棋：各玩家上次說「將軍」台詞時的步數（避免連續將軍洗版）。</summary>
+    public Dictionary<string, int> CheckLineAt { get; } = new();
     /// <summary>斷線中的觀戰者（連線 ID → 斷線時間）。保留期間仍留在 Spectators，重新整理頁面可接回觀戰。</summary>
     public Dictionary<string, DateTime> DisconnectedSpectators { get; } = new();
     /// <summary>目前仍連線中的觀戰者人數（不含保留中的斷線觀戰者）。</summary>

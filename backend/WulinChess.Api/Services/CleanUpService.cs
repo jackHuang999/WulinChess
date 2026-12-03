@@ -1,3 +1,4 @@
+using WulinChess.Api.Models;
 using WulinChess.Api.Models.Enums;
 using WulinChess.Api.Services.Interfaces;
 
@@ -9,6 +10,12 @@ public class CleanUpService : BackgroundService
     private readonly ILogger<CleanUpService> _logger;
     /// <summary>超過此時間沒有任何棋步的房間會被清除（斷線玩家也只能在此期間重連）。</summary>
     public static readonly TimeSpan RoomTimeout = TimeSpan.FromMinutes(5);
+    /// <summary>象棋爭霸賽沒有棋鐘、閒置即淘汰，思考時間放寬。</summary>
+    public static readonly TimeSpan XiangqiTournamentTimeout = TimeSpan.FromMinutes(10);
+
+    public static TimeSpan TimeoutFor(GameRoom room) =>
+        room is { Variant: GameVariant.Xiangqi, TournamentId: not null } ? XiangqiTournamentTimeout : RoomTimeout;
+
     private readonly TimeSpan _checkInterval = TimeSpan.FromMinutes(1);
 
     public CleanUpService(IServiceScopeFactory scopeFactory, ILogger<CleanUpService> logger)
@@ -40,7 +47,8 @@ public class CleanUpService : BackgroundService
         var roomService = scope.ServiceProvider.GetRequiredService<IGameRoomService>();
         var events = scope.ServiceProvider.GetRequiredService<GameEventService>();
         scope.ServiceProvider.GetRequiredService<TournamentService>().CleanUp();   // 只清已結束的賽事；停在對戰表的賽事沒有對局房間，不受 5 分鐘閒置規則影響
-        var expired = roomService.GetExpiredRooms(RoomTimeout).ToList();
+        var now = DateTime.UtcNow;
+        var expired = roomService.GetExpiredRooms(RoomTimeout).Where(r => now - r.LastActivityAt > TimeoutFor(r)).ToList();
         foreach (var room in expired)
         {
             if (room.Status == GameStatus.InProgress)

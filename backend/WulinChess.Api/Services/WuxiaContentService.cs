@@ -29,6 +29,7 @@ public sealed class WuxiaContentService
             if (string.IsNullOrWhiteSpace(c.Id) || !_characters.TryAdd(c.Id, c))
                 throw new InvalidOperationException($"{path}：人物 id「{c.Id}」空白或重複");
             c.Lines = new Dictionary<string, List<string>>(c.Lines, StringComparer.OrdinalIgnoreCase);
+            c.XiangqiLines = new Dictionary<string, List<string>>(c.XiangqiLines, StringComparer.OrdinalIgnoreCase);
         }
         foreach (var v in content.Venues)
         {
@@ -57,11 +58,15 @@ public sealed class WuxiaContentService
     public WuxiaVenue? GetVenue(string? id) => id != null && _venues.TryGetValue(id, out var v) ? v : null;
 
     /// <summary>隨機取一句該人物在此事件的台詞；{opponent} 會換成對手的名字。沒有台詞時回傳 null。</summary>
-    public string? PickLine(string characterId, DialogueEvent ev, string? opponentCharacterId)
+    public string? PickLine(string characterId, DialogueEvent ev, string? opponentCharacterId,
+        GameVariant variant = GameVariant.Dark)
     {
         if (!_characters.TryGetValue(characterId, out var character)) return null;
         var key = JsonNamingPolicy.CamelCase.ConvertName(ev.ToString());
-        if (!character.Lines.TryGetValue(key, out var lines) || lines.Count == 0) return null;
+        List<string>? lines = null;
+        if (variant == GameVariant.Xiangqi) character.XiangqiLines.TryGetValue(key, out lines);
+        if (lines is not { Count: > 0 }) character.Lines.TryGetValue(key, out lines);
+        if (lines is not { Count: > 0 }) return null;
 
         var opponentName = opponentCharacterId != null && _characters.TryGetValue(opponentCharacterId, out var o)
             ? o.Name

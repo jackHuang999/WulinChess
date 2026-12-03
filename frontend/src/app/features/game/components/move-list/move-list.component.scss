@@ -45,6 +45,28 @@ header {
 .scroller {
   overflow-y: auto;
   min-height: 3rem;
+  margin: 0 2px 6px 0;   // 捲軸不壓到面板的邊框與圓角
+
+  // 捲軸配合場地主題色（取代瀏覽器預設的白色軌道與箭頭）
+  &::-webkit-scrollbar { width: 8px; }
+  &::-webkit-scrollbar-track {
+    margin-top: 4px;
+    border-radius: 4px;
+    background: color-mix(in srgb, var(--venue-primary, #d4a017) 12%, transparent);
+  }
+  &::-webkit-scrollbar-thumb {
+    border-radius: 4px;
+    background: color-mix(in srgb, var(--venue-primary, #d4a017) 65%, transparent);
+  }
+  &::-webkit-scrollbar-thumb:hover { background: var(--venue-primary, #d4a017); }
+
+  // Firefox 沒有上面的偽元素，改用標準屬性（Chromium 若同時套用會蓋掉上面的樣式）
+  @supports not selector(::-webkit-scrollbar) {
+    scrollbar-width: thin;
+    scrollbar-color:
+      color-mix(in srgb, var(--venue-primary, #d4a017) 65%, transparent)
+      color-mix(in srgb, var(--venue-primary, #d4a017) 12%, transparent);
+  }
 }
 
 .empty { margin: 0.8rem; opacity: 0.6; text-align: center; }

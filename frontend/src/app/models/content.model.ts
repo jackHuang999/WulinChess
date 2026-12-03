@@ -71,7 +71,7 @@ export interface DialogueDto {
   roomId: string;
   connectionId: string;
   characterId: string;
-  event: 'Opening' | 'CaptureBig' | 'LostBig' | 'HitByCannon' | 'Win' | 'Lose' | 'FlipGeneral' | 'NearDefeat' | 'CaptureGeneral' | 'QuickChat';
+  event: 'Opening' | 'CaptureBig' | 'LostBig' | 'HitByCannon' | 'Win' | 'Lose' | 'FlipGeneral' | 'NearDefeat' | 'Check' | 'CaptureGeneral' | 'QuickChat';
   text: string;
 }
 

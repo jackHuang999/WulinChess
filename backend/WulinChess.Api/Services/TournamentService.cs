@@ -4,6 +4,7 @@ using WulinChess.Api.Hubs;
 using WulinChess.Api.Models;
 using WulinChess.Api.Models.Enums;
 using WulinChess.Api.Services.Interfaces;
+using WulinChess.Api.Services.Xiangqi;
 using Microsoft.AspNetCore.SignalR;
 
 namespace WulinChess.Api.Services;
@@ -21,7 +22,6 @@ public sealed class TournamentService
     private static readonly TimeSpan BracketIdleLimit = TimeSpan.FromMinutes(10);
     /// <summary>已結束的賽事保留多久後清除。</summary>
     private static readonly TimeSpan FinishedRetention = TimeSpan.FromMinutes(30);
-    public const int MaxAttempts = 3;   // 首戰＋最多重打 2 次
 
     private readonly ConcurrentDictionary<string, TournamentRoom> _tournaments = new();
     private readonly IHubContext<GameHub> _hub;
@@ -51,7 +51,7 @@ public sealed class TournamentService
     // ──────────────────────── 建立與查詢 ────────────────────────
 
     public (TournamentRoom? Tournament, string? Error) Create(string connectionId, bool humanMode,
-        string? characterId, string? difficulty)
+        string? characterId, string? difficulty, GameVariant variant = GameVariant.Dark)
     {
         if (!_content.HasCharacter(characterId)) return (null, "請選擇你的人物");
         if (!humanMode && (difficulty == null || !AiPlayerService.Difficulties.Contains(difficulty)))
@@ -71,6 +71,7 @@ public sealed class TournamentService
         var t = new TournamentRoom
         {
             Id = Guid.NewGuid().ToString("N")[..8],
+            Variant = variant,
             IsHumanMode = humanMode,
             MainDifficulty = difficulty ?? "Normal",
             OwnerConnectionId = connectionId,
@@ -103,7 +104,8 @@ public sealed class TournamentService
             return new TournamentMatchDto(
                 m.Round, m.Index, m.VenueId, m.A, m.B,
                 hidden ? -1 : m.Winner, !hidden && m.ByLottery, m.Redos, mine,
-                mine && m.Round <= t.Round ? TournamentRoom.RoundDifficulty[m.Round] : null);
+                mine && m.Round <= t.Round ? TournamentRoom.RoundDifficulty[m.Round] : null,
+                !hidden && m.ByMaterial);
         }).ToList()).ToList();
 
         return new TournamentDto(
@@ -118,7 +120,8 @@ public sealed class TournamentService
             t.Result,
             t.Notice,
             t.Phase == "Playing" ? t.CurrentRoomId : null,
-            t.WaitingStart);
+            t.WaitingStart,
+            t.Variant.ToString());
     }
 
     // ──────────────────────── 玩家操作 ────────────────────────
@@ -185,7 +188,7 @@ public sealed class TournamentService
     {
         if (room.TournamentId == null || room.Status != GameStatus.InProgress) return false;
         if (!room.Players.Any(p => p.IsHuman && p.ConnectionId == connectionId)) return false;
-        if (!GameEventService.TournamentDrawReady(room, GameEventService.TournamentHumanIdleLimit)) return false;
+        if (!GameEventService.TournamentDrawReady(room, GameEventService.HumanDrawLimit(room.Variant))) return false;
         await _events.FinishAsync(room, "draw");
         return true;
     }
@@ -280,19 +283,20 @@ public sealed class TournamentService
     private async Task<int?> PlayMatchAsync(TournamentRoom t, TournamentMatch m)
     {
         GameRoom? room = null;
+        Player? nextFirst = null;   // 象棋重賽：指定上一盤的黑方改執紅先走
         try
         {
-            for (int attempt = 1; attempt <= MaxAttempts; attempt++)
+            for (int attempt = 1; attempt <= t.MaxAttempts; attempt++)
             {
                 if (t.Closed) return null;
                 m.Redos = attempt - 1;
                 t.GameResult = new TaskCompletionSource<TournamentGameOutcome?>(TaskCreationOptions.RunContinuationsAsynchronously);
 
                 if (attempt == 1) room = await CreateRoomAsync(t, m);
-                else ReshuffleRoom(room!, attempt);
+                else nextFirst = ReshuffleRoom(room!, attempt);
                 t.CurrentRoomId = room!.RoomId;
                 t.Notice = attempt > 1 ? $"和局，雙方換邊重打（第 {attempt} 次）" : null;
-                await StartRoomAsync(t, room, first: attempt == 1);
+                await StartRoomAsync(t, room, first: attempt == 1, nextFirst);
 
                 var outcome = await t.GameResult.Task;
                 if (outcome == null || t.Closed) return null;
@@ -305,8 +309,9 @@ public sealed class TournamentService
                     var winner = room.Players.FirstOrDefault(p => p.ConnectionId == outcome.WinnerId);
                     return winner?.TournamentSlot ?? (Random.Shared.Next(2) == 0 ? m.A : m.B);
                 }
-                if (attempt == MaxAttempts)
+                if (attempt == t.MaxAttempts)
                 {
+                    if (t.Variant == GameVariant.Xiangqi) return await DecideByMaterialAsync(room, m);
                     m.ByLottery = true;
                     return Random.Shared.Next(2) == 0 ? m.A : m.B;
                 }
@@ -328,7 +333,7 @@ public sealed class TournamentService
 
     private async Task<GameRoom> CreateRoomAsync(TournamentRoom t, TournamentMatch m)
     {
-        var room = _rooms.CreateRoom($"t{t.Id}_{m.Round}", _rules.For(GameVariant.Dark));
+        var room = _rooms.CreateRoom($"t{t.Id}_{m.Round}", _rules.For(t.Variant));
         room.VenueId = m.VenueId;
         room.TournamentId = t.Id;
         int main = t.MainSlot;
@@ -362,9 +367,38 @@ public sealed class TournamentService
         return room;
     }
 
-    /// <summary>和局重打：重洗棋盤、雙方換邊（座位對調）、先手重新隨機，沿用同一個場地。</summary>
-    private void ReshuffleRoom(GameRoom room, int attempt)
+    /// <summary>
+    /// 象棋重賽仍和：終局子力高的一方晉級，相同則抽籤。結果另外通知對局頁的結算畫面。
+    /// </summary>
+    private async Task<int> DecideByMaterialAsync(GameRoom room, TournamentMatch m)
     {
+        var scored = room.Players
+            .Select(p => (Player: p, Score: p.Color is { } color ? XiangqiEvaluator.Material(room.Board, color) : 0))
+            .OrderByDescending(x => x.Score)
+            .ToList();
+        bool even = scored[0].Score == scored[1].Score;
+        var winner = scored[even ? Random.Shared.Next(2) : 0].Player;
+        if (even) m.ByLottery = true;
+        else m.ByMaterial = true;
+
+        var name = _content.Public.Characters.FirstOrDefault(c => c.Id == winner.CharacterId)?.Name ?? "";
+        var text = even
+            ? $"重賽仍和且子力相同（{scored[0].Score}），抽籤由{name}晉級"
+            : $"重賽仍和，比終局子力 {scored[0].Score}：{scored[1].Score}，{name}晉級";
+        await _hub.Clients.Group(room.RoomId).SendAsync("TournamentDecided",
+            new { text, winnerConnectionId = winner.ConnectionId });
+        return winner.TournamentSlot;
+    }
+
+    /// <summary>
+    /// 和局重打：重設盤面、雙方換邊（座位對調），沿用同一個場地。
+    /// 暗棋的先手重新隨機（回傳 null）；象棋回傳應改執紅先走的一方（上一盤的黑方）。
+    /// </summary>
+    private Player? ReshuffleRoom(GameRoom room, int attempt)
+    {
+        var nextFirst = room.Variant == GameVariant.Xiangqi
+            ? room.Players.FirstOrDefault(p => p.Color == PieceColor.Black)
+            : null;
         room.Board = _rules.For(room.Variant).CreateBoard();
         room.Players.Reverse();
         foreach (var p in room.Players) p.Color = null;
@@ -374,11 +408,12 @@ public sealed class TournamentService
         room.DrawProposerConnectionId = null;
         room.WinnerId = null;
         room.TournamentAttempt = attempt;
+        return nextFirst;
     }
 
-    private async Task StartRoomAsync(TournamentRoom t, GameRoom room, bool first)
+    private async Task StartRoomAsync(TournamentRoom t, GameRoom room, bool first, Player? firstMover = null)
     {
-        room.CurrentTurnConnectionId = room.Players[Random.Shared.Next(2)].ConnectionId;
+        room.CurrentTurnConnectionId = (firstMover ?? room.Players[Random.Shared.Next(2)]).ConnectionId;
         _rules.For(room.Variant).StartGame(room);
         room.Status = GameStatus.InProgress;
         room.LastActivityAt = DateTime.UtcNow;
@@ -438,7 +473,7 @@ public sealed class TournamentService
         var now = DateTime.UtcNow;
         foreach (var t in _tournaments.Values.ToList())
         {
-            // 對局進行中的有自己的閒置清理（CleanUpService 的 5 分鐘無棋步）
+            // 對局進行中的有自己的閒置清理（CleanUpService）
             if (t.Phase == "Playing") continue;
             var limit = t.Phase == "Finished" ? FinishedRetention : BracketIdleLimit;
             if (now - t.LastActivityAt > limit) _ = CloseAsync(t);

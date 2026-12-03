@@ -59,6 +59,8 @@ export class GameBoardComponent implements OnInit, AfterViewInit, OnDestroy {
   drawProposed   = false;   // 對方向我提議，等待我回應
   /** 爭霸賽：真人對 AI 無進展滿 20 步時出現的「和局重新再戰」（lottery＝重打次數已用完，改為抽籤）。 */
   tournamentDraw: { lottery: boolean } | null = null;
+  /** 爭霸賽象棋重賽仍和時的晉級判定說明（顯示在結算畫面）。 */
+  tournamentDecision = '';
 
   // ── 勝負結果覆蓋層 ───────────────────────────────────────
   gameOverMsg  = '';
@@ -146,6 +148,10 @@ export class GameBoardComponent implements OnInit, AfterViewInit, OnDestroy {
   private static readonly REVEAL_BASE_MS = 1200;
   private static readonly REVEAL_READ_MS = 1800;
   private static readonly REVEAL_MAX_MS = 6000;
+  /** 象棋將死或困斃：大絕招播完後多停留一段時間，讓雙方看清最後的盤面。 */
+  private static readonly MATE_BOARD_MS = 3000;
+  /** 本局結算畫面要額外延後的時間。 */
+  private revealHold = 0;
   showVenueIntro = true;   // 開局時於棋盤上浮現場地名與氛圍詩句
   private bubbleTimers: Record<string, ReturnType<typeof setTimeout>> = {};
   private introTimer?: ReturnType<typeof setTimeout>;
@@ -171,7 +177,8 @@ export class GameBoardComponent implements OnInit, AfterViewInit, OnDestroy {
         this.state = s;
         if (variantChanged) this.computeCellSize();
         // 象棋沒有「久無進展」門檻，真人對真人隨時可以提和
-        if (s?.variant === 'Xiangqi' && s.status === GameStatus.InProgress) this.canProposeDraw = this.drawAllowed;
+        // 將死後、結算送達前（絕殺演出中）棋局已結束，按鈕一併收起
+        if (s?.variant === 'Xiangqi') this.canProposeDraw = s.status === GameStatus.InProgress && this.drawAllowed;
         if (s?.status === GameStatus.Finished) {
           this.selectedRow = -1;
           this.selectedCol = -1;
@@ -233,6 +240,8 @@ export class GameBoardComponent implements OnInit, AfterViewInit, OnDestroy {
           this.surrenderTimer = setTimeout(() => this.surrender = null, 2600);
         }
         this.gameOverReason = GAME_OVER_REASON[reason ?? ''] ?? '';
+        this.revealHold = this.isXiangqi && (reason === 'Checkmate' || reason === 'Stalemate')
+          ? GameBoardComponent.MATE_BOARD_MS : 0;
         this.gameOverAt = Date.now();
         this.scheduleGameOverReveal(GameBoardComponent.REVEAL_BASE_MS);
         this.opponentDisconnected = false;
@@ -321,6 +330,10 @@ export class GameBoardComponent implements OnInit, AfterViewInit, OnDestroy {
     this.subs.add(this.signalr.onTournamentDrawAvailable$.subscribe(d => {
       if (this.state?.status === GameStatus.InProgress && !this.isSpectator) this.tournamentDraw = d;
     }));
+
+    this.subs.add(this.signalr.onTournamentDecided$.subscribe(d => this.tournamentDecision = d.text));
+    // 象棋的提和資格在吃子後重新累計
+    this.subs.add(this.signalr.onPieceMoved$.subscribe(d => { if (d.isCapture && this.isXiangqi) this.tournamentDraw = null; }));
 
     // ── 自動縮放初始化 ────────────────────────────────────────
     this.computeCellSize();
@@ -768,12 +781,12 @@ export class GameBoardComponent implements OnInit, AfterViewInit, OnDestroy {
   @HostListener('document:click')
   closeQuickChat(): void { this.quickChatOpen = false; }
 
-  /** 最晚在「現在＋ms」顯示結算畫面（多次呼叫取最晚者，但不超過分出勝負後 6 秒）。 */
+  /** 最晚在「現在＋ms」顯示結算畫面（多次呼叫取最晚者，但不超過分出勝負後 6 秒）；將死局另加停留時間。 */
   private scheduleGameOverReveal(ms: number): void {
     if (this.gameOverShown) return;
     const now = Date.now();
-    const cap = (this.gameOverAt || now) + GameBoardComponent.REVEAL_MAX_MS;
-    this.revealAt = Math.min(Math.max(this.revealAt, now + ms), cap);
+    const cap = (this.gameOverAt || now) + GameBoardComponent.REVEAL_MAX_MS + this.revealHold;
+    this.revealAt = Math.min(Math.max(this.revealAt, now + ms + this.revealHold), cap);
     if (!this.gameOverMsg) return;   // 台詞比 GameOver 先到：先記下時間，等 GameOver 再排程
     clearTimeout(this.revealTimer);
     this.revealTimer = setTimeout(() => {
@@ -823,7 +836,7 @@ export class GameBoardComponent implements OnInit, AfterViewInit, OnDestroy {
     this.stopCountdown();
     clearTimeout(this.revealTimer);
     this.gameOverMsg = ''; this.gameOverType = ''; this.gameOverReason = '';
-    this.gameOverShown = false; this.gameOverAt = 0; this.revealAt = 0;
+    this.gameOverShown = false; this.gameOverAt = 0; this.revealAt = 0; this.revealHold = 0;
     this.endLines = [];
     this.appealSeconds = 0;
     this.appealPending = this.appealRequested = this.appealDeclined = false;
@@ -833,6 +846,7 @@ export class GameBoardComponent implements OnInit, AfterViewInit, OnDestroy {
     this.moveAnim = null; this.flipAnimPos = null; this.captureAnimPos = null;
     this.canProposeDraw = false; this.drawPending = false; this.drawProposed = false;
     this.tournamentDraw = null;
+    this.tournamentDecision = '';
     this.selectedRow = this.selectedCol = -1;
     this.moveListOpen = false;
     this.showVenueIntro = true;

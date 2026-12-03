@@ -1,3 +1,4 @@
+using WulinChess.Api.Models;
 using WulinChess.Api.Models.Enums;
 using static WulinChess.Api.Services.Xiangqi.XiangqiPosition;
 
@@ -31,6 +32,21 @@ public static class XiangqiEvaluator
 
     /// <summary>用於著法排序與工讀生貪吃的粗略子力價值。</summary>
     public static int PieceValue(PieceType type) => type == PieceType.General ? 10_000 : OpeningValue[(int)type];
+
+    /// <summary>某一方盤上的子力總值（不含將帥，過河兵加倍）：爭霸賽和局判定用。</summary>
+    public static int Material(Piece?[,] board, PieceColor color)
+    {
+        int total = 0;
+        for (int r = 0; r < Rows; r++)
+            for (int c = 0; c < Cols; c++)
+            {
+                if (board[r, c] is not { } piece || piece.Color != color || piece.Type == PieceType.General) continue;
+                total += OpeningValue[(int)piece.Type];
+                bool crossed = color == PieceColor.Red ? r <= 4 : r >= 5;
+                if (piece.Type == PieceType.Soldier && crossed) total += CrossedOpeningBonus;
+            }
+        return total;
+    }
 
     /// <summary>以輪走方視角評分。</summary>
     public static int Evaluate(XiangqiPosition position, XiangqiKnowledge knowledge)

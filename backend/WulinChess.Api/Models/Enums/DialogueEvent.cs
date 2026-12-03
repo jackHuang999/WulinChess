@@ -11,5 +11,6 @@ public enum DialogueEvent
     Win,
     Lose,
     FlipGeneral,  // 翻出自己的將／帥（由將帥所屬的一方發言）
-    NearDefeat    // 快輸了：自己剩 3 子以下且比對手少 2 子以上（每局每人一次）
+    NearDefeat,   // 快輸了：暗棋為剩 3 子以下且比對手少 2 子以上；象棋為子力落後超過一車半（每局每人一次）
+    Check         // 象棋：將軍（每人至少間隔 6 步）
 }

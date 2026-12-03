@@ -1,3 +1,5 @@
+using WulinChess.Api.Models.Enums;
+
 namespace WulinChess.Api.Models;
 
 /// <summary>晉級對戰表上的一場對戰。第 1 輪的 A/B 在建立時決定，之後各輪由前一輪勝者遞補。</summary>
@@ -11,7 +13,9 @@ public class TournamentMatch
     public int Winner { get; set; } = -1;
     /// <summary>和局用完重打次數後以抽籤決定。</summary>
     public bool ByLottery { get; set; }
-    /// <summary>和局重打了幾次（0～2）。</summary>
+    /// <summary>象棋：重賽仍和，以終局子力判定。</summary>
+    public bool ByMaterial { get; set; }
+    /// <summary>和局重打了幾次（暗棋 0～2、象棋 0～1）。</summary>
     public int Redos { get; set; }
 }
 
@@ -31,6 +35,10 @@ public class TournamentRoom
     public static readonly string[] RoundNames = { "八強賽", "四強賽", "決賽" };
 
     public string Id { get; init; } = string.Empty;
+    /// <summary>本屆賽事的棋種。</summary>
+    public GameVariant Variant { get; init; } = GameVariant.Dark;
+    /// <summary>每場對戰最多開打幾次（含首戰）：暗棋 3、象棋 2。</summary>
+    public int MaxAttempts => Variant == GameVariant.Xiangqi ? 2 : 3;
     /// <summary>主玩家選真人下棋（true），或讓 AI 代打自己只觀戰（false）。</summary>
     public bool IsHumanMode { get; init; }
     /// <summary>AI 模式下主玩家那位 AI 的強度。</summary>
