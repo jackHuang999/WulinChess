@@ -1,0 +1,85 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Android 版：手機外殼。遊戲伺服器的原始碼全部連結自 ..\WulinChess.Api，這裡只放手機特有的部分。
+    建置前需先在 frontend/ 執行 npm run build（產出 ..\WulinChess.Api\wwwroot）。
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-android</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <ApplicationId>com.wulinchess.app</ApplicationId>
+    <ApplicationVersion>4</ApplicationVersion>
+    <ApplicationDisplayVersion>0.4</ApplicationDisplayVersion>
+    <SupportedOSPlatformVersion>26</SupportedOSPlatformVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <!-- 避免啟動時載入語系組件而崩潰；介面文字都在 Angular 與 Content，不依賴 .NET 在地化 -->
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <EmbedAssembliesIntoApk>true</EmbedAssembliesIntoApk>
+    <AndroidPackageFormat>apk</AndroidPackageFormat>
+    <AndroidLinkMode Condition="'$(Configuration)'=='Debug'">None</AndroidLinkMode>
+    <!-- arm64 給實機，x64 給模擬器 -->
+    <RuntimeIdentifiers>android-arm64;android-x64</RuntimeIdentifiers>
+  </PropertyGroup>
+
+  <!-- 測試用：-p:WebViewDebug=true 時可用 Chrome DevTools 連進 App 內的網頁；發布版不要開 -->
+  <PropertyGroup Condition="'$(WebViewDebug)'=='true'">
+    <DefineConstants>$(DefineConstants);WEBVIEW_DEBUG</DefineConstants>
+  </PropertyGroup>
+
+  <!-- 環境變數沒有指定時的 SDK／JDK 預設位置（Visual Studio 安裝） -->
+  <PropertyGroup>
+    <AndroidSdkDirectory Condition="'$(AndroidSdkDirectory)'=='' and Exists('$(MSBuildProgramFiles32)\Android\android-sdk')">$(MSBuildProgramFiles32)\Android\android-sdk</AndroidSdkDirectory>
+    <JavaSdkDirectory Condition="'$(JavaSdkDirectory)'=='' and Exists('$(MSBuildProgramFiles32)\Android\openjdk\jdk-17.0.14')">$(MSBuildProgramFiles32)\Android\openjdk\jdk-17.0.14</JavaSdkDirectory>
+  </PropertyGroup>
+
+  <!-- android-* 沒有 ASP.NET Core 的 runtime pack，改為直接引用 shared runtime 的受控組件（版本跟著目前的 SDK） -->
+  <PropertyGroup>
+    <AspNetCoreVersion Condition="'$(AspNetCoreVersion)'==''">$(BundledNETCoreAppPackageVersion)</AspNetCoreVersion>
+    <AspNetCoreDir>$(NetCoreTargetingPackRoot)\..\shared\Microsoft.AspNetCore.App\$(AspNetCoreVersion)\</AspNetCoreDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <_AspNetDll Include="$(AspNetCoreDir)Microsoft.AspNetCore*.dll;$(AspNetCoreDir)Microsoft.Extensions*.dll;$(AspNetCoreDir)Microsoft.Net.Http.Headers.dll;$(AspNetCoreDir)Microsoft.JSInterop.dll;$(AspNetCoreDir)System.Threading.RateLimiting.dll"
+                Exclude="$(AspNetCoreDir)Microsoft.AspNetCore.Server.HttpSys.dll;$(AspNetCoreDir)Microsoft.AspNetCore.Server.IIS*.dll" />
+    <Reference Include="@(_AspNetDll->'%(Filename)')">
+      <HintPath>$(AspNetCoreDir)%(Identity).dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+  </ItemGroup>
+
+  <!-- 共用原始碼（桌機啟動外殼 Program.cs 除外） -->
+  <ItemGroup>
+    <Compile Include="..\WulinChess.Api\**\*.cs" Exclude="..\WulinChess.Api\Program.cs;..\WulinChess.Api\bin\**;..\WulinChess.Api\obj\**" LinkBase="Api" />
+  </ItemGroup>
+
+  <!--
+    前端與內容檔打成一包 payload.zip 放進 APK，附上它的雜湊當版本號；
+    App 啟動時版本不同就整個重新解開（見 PayloadExtractor）。
+  -->
+  <PropertyGroup>
+    <PayloadDir>$(MSBuildProjectDirectory)\obj\payload\</PayloadDir>
+    <WebRootSource>$(MSBuildProjectDirectory)\..\WulinChess.Api\wwwroot\</WebRootSource>
+  </PropertyGroup>
+
+  <Target Name="PackPayload" BeforeTargets="BeforeBuild">
+    <Error Condition="!Exists('$(AspNetCoreDir)Microsoft.AspNetCore.dll')" Text="找不到 ASP.NET Core shared runtime：$(AspNetCoreDir)（可用 -p:AspNetCoreVersion=10.0.x 指定）" />
+    <Error Condition="!Exists('$(WebRootSource)index.html')" Text="找不到前端建置結果，請先在 frontend/ 執行 npm run build" />
+    <ItemGroup>
+      <_PayloadWeb Include="$(WebRootSource)**\*" />
+      <_PayloadContent Include="$(MSBuildProjectDirectory)\..\WulinChess.Api\Content\*.json" />
+    </ItemGroup>
+    <RemoveDir Directories="$(PayloadDir)files" />
+    <Copy SourceFiles="@(_PayloadWeb)" DestinationFiles="@(_PayloadWeb->'$(PayloadDir)files\wwwroot\%(RecursiveDir)%(Filename)%(Extension)')" />
+    <Copy SourceFiles="@(_PayloadContent)" DestinationFolder="$(PayloadDir)files\Content" />
+    <ZipDirectory SourceDirectory="$(PayloadDir)files" DestinationFile="$(PayloadDir)payload.zip" Overwrite="true" />
+    <GetFileHash Files="$(PayloadDir)payload.zip">
+      <Output TaskParameter="Hash" PropertyName="PayloadHash" />
+    </GetFileHash>
+    <WriteLinesToFile File="$(PayloadDir)payload.version" Lines="$(PayloadHash)" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <ItemGroup>
+      <AndroidAsset Include="$(PayloadDir)payload.zip" Link="Assets\payload.zip" />
+      <AndroidAsset Include="$(PayloadDir)payload.version" Link="Assets\payload.version" />
+    </ItemGroup>
+  </Target>
+
+</Project>

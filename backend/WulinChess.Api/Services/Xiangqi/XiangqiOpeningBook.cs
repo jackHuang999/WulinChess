@@ -20,8 +20,8 @@ public sealed class XiangqiOpeningBook
     public int PositionCount => _positions.Count;
     public int LineCount { get; private set; }
 
-    public static XiangqiOpeningBook LoadDefault() =>
-        Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Content", "xiangqi-openings.json")));
+    public static XiangqiOpeningBook LoadDefault(ContentPaths? paths = null) =>
+        Parse(File.ReadAllText((paths ?? ContentPaths.Default).File("xiangqi-openings.json")));
 
     public static XiangqiOpeningBook Parse(string json)
     {

@@ -20,6 +20,10 @@ dotnet build backend/WulinChess.Api/WulinChess.Api.csproj     # 建置
 dotnet run --project backend/WulinChess.Api/WulinChess.Api.csproj  # 啟動（http://localhost:5000）
 dotnet test backend/WulinChess.Tests                               # 測試
 
+# Android 版 (backend/WulinChess.Android，需 .NET 10 android workload；先執行 npm run build)
+dotnet build backend/WulinChess.Android/WulinChess.Android.csproj -c Release   # APK 在 bin/Release/net10.0-android/
+build-apk.bat -Version 1.0.0       # 發布版：前端＋arm64＋正式金鑰簽章 → publish/（金鑰見 docs/Android版開發計畫.md 7.7）
+
 # 一鍵打包成單一 .exe（Windows）
 build.bat
 # 或 Linux/Mac
@@ -32,6 +36,8 @@ bash build.sh
 後端 SignalR Hub 扮演**狀態機**的角色，所有遊戲邏輯皆在伺服器端處理；前端僅負責顯示與輸入。
 
 ### 後端 (ASP.NET Core SignalR)
+
+**啟動**：服務註冊與路由在 `WulinHost.Build`（桌機的 `Program.cs` 只是啟動外殼；Android 版外殼在 `backend/WulinChess.Android`，以連結方式編譯 Api 的原始碼，計畫見 `docs/Android版開發計畫.md`；前端以 `core/venue-tab.ts` 的 `isApp()` 判斷是否在 App 內，App 內不另開分頁）。內容檔一律經 `ContentPaths` 取得，不要直接用 `AppContext.BaseDirectory`；平台差異以介面（如 `ILanAddressProvider`）或 `Build` 的參數傳入，不寫 `#if ANDROID`。
 
 **棋種抽象**：`GameRoom.Variant`（`Dark`｜`Xiangqi`）決定盤面尺寸、規則與 AI。規則實作 `IGameLogicService`（暗棋＝`GameLogicService`，起始盤面由 `DarkBoardFactory` 產生），以 `IGameRulesProvider.For(variant)` 取用；AI 實作 `IVariantAi`（暗棋＝`DarkChessAi`／`HardAiSearch`），`AiPlayerService` 只負責落子時機與廣播。新增棋種時各註冊一份即可。象棋規則在 `Services/Xiangqi/`：`XiangqiPosition`（局面、FEN、Zobrist）、`XiangqiMoveGen`（著法與將軍判定，規則與日後的 AI 共用）、`XiangqiLogicService`（勝負與和局，原因記在 `GameRoom.EndReason`）；`RepetitionJudge`（長將、長捉簡化棋例與 60 回合自然限著，規則見計畫書 2.6、2.7）、`XiangqiNotation`（中文記譜，存 `GameRoom.MoveList`）；AI 為 `XiangqiAi`／`XiangqiSearch`（迭代加深 Alpha-Beta）／`XiangqiEvaluator`（掌門人、一代宗師另啟用 `TranspositionTable` 等進階剪枝；開局庫 `XiangqiOpeningBook` 讀 `Content/xiangqi-openings.json`，以中文記譜撰寫，寫錯會在啟動時報錯），`GameRoom.PositionHistory`（局面雜湊、著法性質、是否吃子）供裁定與 AI 避免重複局面。暗棋的 50 步和局只套用於暗棋。`IGameLogicService.StartGame` 在每次開局時呼叫（象棋：先手方執紅）。`Tests` 的 `DarkChessPlayoutTests` 以固定種子重播 300 局比對指紋，刻意修改暗棋規則時才更新期望值。
 

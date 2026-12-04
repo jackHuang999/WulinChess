@@ -22,6 +22,16 @@ dotnet publish backend/WulinChess.Api/WulinChess.Api.csproj ^
 if %errorlevel% neq 0 (echo 後端發布失敗！ & exit /b 1)
 
 echo.
+echo [檢查] 共用原始碼能否以 Android 目標編譯...
+dotnet workload list 2>nul | findstr /b /c:"android " >nul
+if errorlevel 1 (
+  echo 未安裝 .NET android workload，略過。
+) else (
+  dotnet build backend/WulinChess.Android/WulinChess.Android.csproj -t:Compile -c Release -v q --nologo
+  if errorlevel 1 (echo Android 版編譯失敗！桌機版已打包完成，但請修正後再發布 APK。 & exit /b 1)
+)
+
+echo.
 echo [3/3] 完成！
 echo 執行檔位於：publish\WulinChess.Api.exe
 echo 執行後開啟瀏覽器輸入 http://localhost:5000 即可遊玩

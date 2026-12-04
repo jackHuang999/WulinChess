@@ -1,6 +1,6 @@
 import { Component, ElementRef, HostListener, OnInit, OnDestroy } from '@angular/core';
 import { Router, ActivatedRoute } from '@angular/router';
-import { Subscription } from 'rxjs';
+import { Subscription, interval } from 'rxjs';
 import * as QRCode from 'qrcode';
 import { SignalrService } from '../../../../core/services/signalr.service';
 import { ContentService } from '../../../../core/services/content.service';
@@ -10,7 +10,7 @@ import {
   WuxiaContent
 } from '../../../../models/content.model';
 import { GameVariant, VARIANT_LABEL } from '../../../../models/enums';
-import { TOURNAMENT_TAB, VENUE_TAB_PREFIX, closeTabOrGoLobby, openInNamedTab } from '../../../../core/venue-tab';
+import { TOURNAMENT_TAB, VENUE_TAB_PREFIX, closeTabOrGoLobby, isApp, openInNamedTab } from '../../../../core/venue-tab';
 
 /**
  * 大廳有兩種模式：
@@ -63,6 +63,8 @@ export class LobbyComponent implements OnInit, OnDestroy {
   qrModalOpen = false;   // 大廳 QR Code 放大視窗
   shareCandidates: string[] = [];
   shareOrigin = location.origin;
+  /** 手機 App 沒有連上任何區域網路：沒有可以給別人的網址。 */
+  noLan = false;
 
   waitingVenue: VenueInfo | null = null;
   joinUrl = '';
@@ -118,10 +120,9 @@ export class LobbyComponent implements OnInit, OnDestroy {
       },
       error: () => this.errorMsg = '無法載入人物與場地資料',
     }));
-    this.subs.add(this.shareUrl.candidates$.subscribe(list => {
-      this.shareCandidates = list;
-      this.setShareOrigin(this.shareUrl.pick(list));
-    }));
+    this.loadShareUrls();
+    // 手機上開關熱點或切換 Wi-Fi 不一定會觸發任何事件，定時重查
+    if (this.inApp) this.subs.add(interval(5000).subscribe(() => this.loadShareUrls()));
     this.subs.add(this.signalr.onWaitingForOpponent$.subscribe(({ venueId }) => this.showWaiting(venueId)));
     this.subs.add(this.signalr.onGameStart$.subscribe(dto => this.router.navigate(['/game', dto.roomId])));
     this.subs.add(this.signalr.onError$.subscribe(({ message }) => {
@@ -212,6 +213,8 @@ export class LobbyComponent implements OnInit, OnDestroy {
     const text = `【${this.venueVariantText(id)}】${this.seatText(seats[0])} 對 ${this.seatText(seats[1])}`;
     return this.venueState(id) === 'Waiting' ? `${text}，等候挑戰者` : text;
   }
+
+  readonly inApp = isApp();
 
   /** 另開瀏覽器分頁進入武林盟主爭霸賽（重複點會回到同一個分頁）。 */
   openTournament(): void {
@@ -429,11 +432,26 @@ export class LobbyComponent implements OnInit, OnDestroy {
     this.setShareOrigin(next);
   }
 
+  private loadShareUrls(): void {
+    this.subs.add(this.shareUrl.candidates$.subscribe(list => {
+      this.shareCandidates = list;
+      this.noLan = list.length === 0;
+      const origin = this.noLan ? '' : this.shareUrl.pick(list);
+      if (origin !== this.shareOrigin || !this.lobbyUrl) this.setShareOrigin(origin);
+    }));
+  }
+
+  /** origin 為空字串表示沒有可分享的網址。 */
   private setShareOrigin(origin: string): void {
     this.shareOrigin = origin;
-    this.lobbyUrl = `${origin}/lobby`;
-    QRCode.toDataURL(this.lobbyUrl, { width: 480, margin: 2, color: { dark: '#2d1a00', light: '#f5deb3' } })
-      .then((url: string) => this.lobbyQrUrl = url);
+    if (origin) {
+      this.lobbyUrl = `${origin}/lobby`;
+      QRCode.toDataURL(this.lobbyUrl, { width: 480, margin: 2, color: { dark: '#2d1a00', light: '#f5deb3' } })
+        .then((url: string) => this.lobbyQrUrl = url);
+    } else {
+      this.lobbyUrl = this.lobbyQrUrl = '';
+      this.qrModalOpen = false;
+    }
     if (this.waitingVenue) this.showWaiting(this.waitingVenue.id);
   }
 
@@ -483,7 +501,9 @@ export class LobbyComponent implements OnInit, OnDestroy {
   @HostListener('document:visibilitychange')
   @HostListener('window:focus')
   onPageVisible(): void {
-    if (document.visibilityState === 'visible') this.refreshVenueStatus();
+    if (document.visibilityState !== 'visible') return;
+    this.refreshVenueStatus();
+    this.loadShareUrls();
   }
 
   private refreshVenueStatus(): void {
@@ -518,6 +538,7 @@ export class LobbyComponent implements OnInit, OnDestroy {
 
   private showWaiting(venueId: string): void {
     this.waitingVenue = ContentService.findVenue(this.content, venueId);
+    if (!this.shareOrigin) { this.joinUrl = this.qrDataUrl = ''; return; }
     this.joinUrl = `${this.shareOrigin}/lobby/venue/${encodeURIComponent(venueId)}`;
     QRCode.toDataURL(this.joinUrl, { width: 180, margin: 2, color: { dark: '#2d1a00', light: '#f5deb3' } })
       .then((url: string) => this.qrDataUrl = url);

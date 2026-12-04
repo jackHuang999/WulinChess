@@ -21,3 +21,8 @@ backend/**/.vs/
 *.user
 __pycache__/
 frontend/.angular/
+
+# APK 簽章金鑰（絕不可提交）
+*.keystore
+*.jks
+/keystore/

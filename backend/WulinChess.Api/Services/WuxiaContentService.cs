@@ -5,7 +5,7 @@ using WulinChess.Api.Models.Enums;
 
 namespace WulinChess.Api.Services;
 
-/// <summary>啟動時載入 Content/wuxia.json（與執行檔同目錄），提供人物、場地與台詞。</summary>
+/// <summary>啟動時載入 Content/wuxia.json（位置見 <see cref="ContentPaths"/>），提供人物、場地與台詞。</summary>
 public sealed class WuxiaContentService
 {
     private static readonly JsonSerializerOptions JsonOptions = new()
@@ -18,9 +18,9 @@ public sealed class WuxiaContentService
     private readonly Dictionary<string, WuxiaCharacter> _characters = new();
     private readonly Dictionary<string, WuxiaVenue> _venues = new();
 
-    public WuxiaContentService()
+    public WuxiaContentService(ContentPaths? paths = null)
     {
-        var path = Path.Combine(AppContext.BaseDirectory, "Content", "wuxia.json");
+        var path = (paths ?? ContentPaths.Default).File("wuxia.json");
         var content = JsonSerializer.Deserialize<WuxiaContent>(File.ReadAllText(path), JsonOptions)
                       ?? throw new InvalidOperationException($"{path} 內容為空");
 

@@ -22,9 +22,11 @@
       <div class="qr-modal-caption">掃碼進入大廳</div>
       <a class="qr-modal-url" [href]="lobbyUrl" target="_blank" rel="noopener">{{ lobbyUrl }}</a>
       <button type="button" class="qr-modal-switch" *ngIf="shareCandidates.length > 1" (click)="nextShareOrigin()"
-              title="手機掃不到時，換用電腦的另一個網路位址">換網址</button>
+              title="手機掃不到時，換用另一個網路位址">換網址</button>
     </div>
   </div>
+
+  <p class="hint no-lan" *ngIf="noLan && mode === 'overview'">開啟 Wi-Fi 或熱點即可邀請同道</p>
 
   <p class="error" *ngIf="errorMsg && mode === 'overview'">{{ errorMsg }}</p>
   <div class="spinner" *ngIf="(!content || (mode === 'setup' && !venue)) && !errorMsg"></div>
@@ -69,7 +71,7 @@
         </div>
       </div>
     </div>
-    <p class="hint">「空戰場」可開新局；「等待對手」可加入戰局；「對戰中」可入場觀戰。皆會另開分頁。</p>
+    <p class="hint">「空戰場」可開新局；「等待對手」可加入戰局；「對戰中」可入場觀戰。<ng-container *ngIf="!inApp">皆會另開分頁。</ng-container></p>
   </section>
 
   <p class="error" *ngIf="errorMsg && mode === 'setup' && !venue">{{ errorMsg }}</p>
@@ -91,7 +93,7 @@
 
     <!-- 場地已無法使用（被別人先佔用、對局已取消） -->
     <div class="actions" *ngIf="step === 'venue' || (step === 'watch' && errorMsg)">
-      <button class="btn secondary" (click)="closeWindow()">關閉分頁</button>
+      <button class="btn secondary" (click)="closeWindow()">{{ inApp ? '返回大廳' : '關閉分頁' }}</button>
       <button class="btn primary" *ngIf="venueState(venue.id) === 'Playing'" (click)="watch()">入場觀戰</button>
       <button class="btn primary" *ngIf="venueState(venue.id) === 'Empty'" (click)="step = 'seatA'; errorMsg = ''">開新局</button>
       <button class="btn primary" *ngIf="venueState(venue.id) === 'Waiting'" (click)="step = 'join'; errorMsg = ''">加入戰局</button>
@@ -214,7 +216,9 @@
       <p class="qr-hint">掃描 QR Code 邀請朋友前來</p>
     </div>
 
-    <div class="link-section">
+    <p class="hint" *ngIf="noLan">開啟 Wi-Fi 或熱點即可邀請同道</p>
+
+    <div class="link-section" *ngIf="joinUrl">
       <a class="join-link" [href]="joinUrl" target="_blank" rel="noopener">{{ joinUrl }}</a>
       <button class="btn-copy" (click)="copyLink()">{{ copied ? '✓ 已複製' : '複製連結' }}</button>
     </div>

@@ -1,5 +1,10 @@
 import { Router } from '@angular/router';
 
+/** 是否在手機 App 內（Android 外殼在 User-Agent 加上的記號）。App 只有一個畫面，不另開分頁。 */
+export function isApp(): boolean {
+  return navigator.userAgent.includes('WulinChessApp');
+}
+
 /** 從場地總覽另開的分頁名稱前綴（window.name 在分頁內換頁後仍保留）。 */
 export const VENUE_TAB_PREFIX = 'wulinchess_venue_';
 
@@ -21,6 +26,7 @@ export function isTournamentTab(): boolean {
  * 被瀏覽器擋下彈出視窗、或目前分頁就是該分頁時，改在本頁開啟。
  */
 export function openInNamedTab(router: Router, name: string, url: string): void {
+  if (isApp()) { router.navigateByUrl(url); return; }
   // 先以空白網址取得（或建立）分頁
   const win = window.open('', name);
   if (!win || win === window) { router.navigateByUrl(url); return; }
@@ -32,6 +38,7 @@ export function openInNamedTab(router: Router, name: string, url: string): void 
 
 /** 關閉目前分頁；瀏覽器不允許關閉時（例如由邀請連結直接開啟）改回場地總覽。 */
 export function closeTabOrGoLobby(router: Router): void {
+  if (isApp()) { router.navigate(['/lobby']); return; }
   window.close();
   setTimeout(() => router.navigate(['/lobby']), 100);
 }
