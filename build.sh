@@ -11,6 +11,8 @@ cd ..
 
 echo ""
 echo "[2/3] 發布後端..."
+# 清掉上次的網頁檔，避免舊檔一直累積
+rm -rf publish/wwwroot
 dotnet publish backend/WulinChess.Api/WulinChess.Api.csproj \
   -c Release \
   -r linux-x64 \
