@@ -238,12 +238,12 @@ def check_alarm():
 # 檔名, 合成函式, 秒數, 目標峰值 (dBFS)
 SOUNDS = [
     ("02-flip", flip, 0.2, -5.8),
-    ("03-move", move, 0.3, -8.7),
+    ("03-move", move, 0.3, -10.6),
     ("04-ultimate", ultimate, 3.0, -1.0),
     ("05-victory", victory, 2.0, -2.0),
-    ("06-defeat", defeat, 2.0, -2.0),
+    ("06-defeat", defeat, 2.0, -0.8),
     ("07-champion-cheer", cheer, 3.0, -2.0),
-    ("08-check-warning", check_alarm, 0.5, -3.0),
+    ("08-check-warning", check_alarm, 0.5, -4.9),
 ]
 
 
