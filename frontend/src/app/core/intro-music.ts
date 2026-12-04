@@ -1,5 +1,5 @@
 /** 開場封面的音樂（檔名含中文與空白，抓取時需編碼）。 */
-const URL_PATH = 'assets/wuxia/music/00 開場音樂.mp3';
+const URL_PATH = 'assets/wuxia/music/00 開場音樂.m4a';
 const VOLUME = 0.5;
 const FADE_IN = 1;
 const FADE_OUT = 1;

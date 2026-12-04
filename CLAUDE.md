@@ -90,8 +90,8 @@ bash build.sh
 - **棋盤縮放** — `GameBoardComponent.computeCellSize()` 依版面寬高算格子大小（30～78px；寬度小於 500px 時縮小外圍留白，取 `innerWidth` 與 `clientWidth` 較小者），讓手機直向放得下 8 欄。後端對 `index.html` 回傳 `Cache-Control: no-cache`，重新打包後手機不會沿用舊版
 - **象棋介面** — 對局頁依 `GameState.variant` 切換棋盤：象棋用 `XiangqiBoardComponent`（SVG 格線、棋子在交叉點、後傾 12 度、點選或拖曳走子、執黑時旋轉 180 度）。可走的點由伺服器下發（`GameStateDto`／`MoveResultDto` 的 `legalMoves`、`inCheck`），前端不重寫規則；象棋真人局隨時可提和。棋譜欄 `MoveListComponent`（寬度 ≥ 900px 固定在右側，否則由資訊列「棋譜」按鈕開合）。大廳在玩家A 步驟選棋種，場地卡片與 `/admin` 顯示棋種
 - **音效** — `SoundService`（Web Audio；使用者第一次點擊或按鍵後才能發聲）播放 `frontend/src/assets/wuxia/sfx/*.mp3`（由 `tools/sfx-art/generate.py` 合成）：翻牌、移動、吃子、將軍示警、大絕招（爆發點 2.5 秒，與 scss 的 `$ult-burst` 一致）、勝／敗（與結算畫面同時）、奪得盟主（對戰表頁）。靜音開關 `<app-sound-toggle>`（只在對局頁；對戰表頁的奪冠歡呼沿用設定），存 localStorage `wulinchess_muted`
-- **背景音樂** — `MusicService` 在對局頁循環播放場地曲目（`wuxia.json` 場地的 `music`，檔案在 `frontend/src/assets/wuxia/music/`），首尾交疊淡接；大絕招與勝負音效時壓低音量，分頁在背景時靜音；開關 `<app-music-toggle>` 與音效分開，存 localStorage `wulinchess_music_off`
-- **開場封面** — 首次進首頁（`AppComponent`）以封面搭配 `assets/wuxia/music/00 開場音樂.mp3`（`core/intro-music.ts`，淡入淡出各 1 秒），封面長度跟著音樂；瀏覽器不允許自動播放時顯示「點一下進入江湖」；點封面可跳過；背景音樂關閉或載入失敗時為 2 秒無聲封面
+- **背景音樂** — `MusicService` 在對局頁循環播放場地曲目（`wuxia.json` 場地的 `music`，檔案在 `frontend/src/assets/wuxia/music/`，AAC 96 kbps `.m4a`），首尾交疊淡接；大絕招與勝負音效時壓低音量，分頁在背景時靜音；開關 `<app-music-toggle>` 與音效分開，存 localStorage `wulinchess_music_off`
+- **開場封面** — 首次進首頁（`AppComponent`）以封面搭配 `assets/wuxia/music/00 開場音樂.m4a`（`core/intro-music.ts`，淡入淡出各 1 秒），封面長度跟著音樂；瀏覽器不允許自動播放時顯示「點一下進入江湖」；點封面可跳過；背景音樂關閉或載入失敗時為 2 秒無聲封面
 - **`ContentService`** — 由 `/api/content` 取得人物與場地清單（不含台詞）
 - **`ShareUrlService`** — 大廳右上角 QR Code 與等候邀請連結的網址根；以 localhost 開啟時改用 `/api/server-info` 回報的區域網路網址（實體網卡優先，可「換網址」切換並記住）
 - **`GameStateService`** — 以 `BehaviorSubject<GameState>` 驅動響應式 UI；須在 `AppComponent` 就建立，否則會錯過 `GameStart`
