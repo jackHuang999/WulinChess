@@ -16,7 +16,7 @@ if exist publish\wwwroot goto :notcleared
 dotnet publish backend/WulinChess.Api/WulinChess.Api.csproj ^
   -c Release ^
   -r win-x64 ^
-  --self-contained false ^
+  --self-contained true ^
   -p:PublishSingleFile=true ^
   -o ./publish
 if %errorlevel% neq 0 (echo 後端發布失敗！ & exit /b 1)
