@@ -26,3 +26,6 @@ frontend/.angular/
 *.keystore
 *.jks
 /keystore/
+
+# 安裝包輸出
+installer/output/
