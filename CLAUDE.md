@@ -29,6 +29,12 @@ build.bat
 # 或 Linux/Mac
 bash build.sh
 # 產出位於 publish/WulinChess.Api.exe，執行後開啟 http://localhost:5000
+# build.bat 與 build.sh 皆為自含式發布，執行端不必安裝 .NET
+
+# 電腦版安裝包（Windows，需 Inno Setup 6；先執行 build.bat）
+installer\build-installer.bat 1.0.1   # 產出 installer/output/WulinChess-Setup-v<版本>.exe（省略版本號時用 .iss 內的預設值）
+# installer/WulinChess.iss 只收 exe、aspnetcorev2_inprocess.dll、appsettings.json、Content/、wwwroot/；publish 新增必要檔案時要一併加入
+# 捷徑執行 installer/start-game.bat（啟動伺服器後開啟 http://localhost:5000）
 ```
 
 ## 架構說明
@@ -82,10 +88,14 @@ bash build.sh
 6. 尚未翻開的暗子 一律不能直接吃或移動
 **棋盤初始化**：建立 32 顆棋子陣列，以 Fisher-Yates 演算法洗牌，分配至 4×8 矩陣。
 
+**每步限時**（`TurnClockService`）：暗棋 30 秒、象棋 60 秒（`LimitFor`），只計真人的回合；AI 的回合與 AI 對 AI 不限時，一般場地與爭霸賽都適用。
+- 從最近一步起算（開局等 `FirstMoveNotBefore`，即先攻／後攻動畫播完），超過限時再加 3 秒緩衝（`Grace`）判該真人負，`reason` 為 `Timeout`；斷線中的真人改由斷線保留機制處理。
+- `GameStateDto.turnLimitSeconds`（`null`＝不限時）交給前端倒數：人物卡顯示秒數，最後 10 秒轉紅，輪到自己時最後 5 秒有提示音。前端只負責顯示，判定以伺服器為準。
+
 **斷線與殘局**：
 - 真人玩家與觀戰者斷線後都保留位置 `GameEventService.DisconnectGrace`（60 秒；觀戰者記在 `GameRoom.DisconnectedSpectators`，逾時仍無人觀看的 AI 對 AI 才結束並釋出場地），期間可重連（前端以 sessionStorage 記住對局，重新整理對局頁會自動以舊連線 ID 呼叫 `Reconnect` 接回）；逾時判對手勝（雙方都斷線則和局）。
 - 對局中離開對局頁（含瀏覽器「上一頁」）會先以模態視窗確認，確認後判投降；也可按「投降」。全站不用原生 `confirm()`，一律用 `ConfirmDialogService.ask()`（視窗元件 `<app-confirm-dialog>` 放在 AppComponent）。
-- `CleanUpService` 每分鐘檢查，超過 5 分鐘（`CleanUpService.RoomTimeout`）沒有棋步的房間會先結算再移除：有人斷線則斷線方判負，否則輪到的一方超時判負。
+- `CleanUpService` 每分鐘檢查，超過 5 分鐘（`CleanUpService.RoomTimeout`）沒有棋步的房間會先結算再移除：有人斷線則斷線方判負，否則輪到的一方超時判負（真人回合通常會先被每步限時判定；象棋賽事的 10 分鐘亦同）。
 - `GameOver` 帶 `reason`：`Forfeit`（認輸/中途離開）、`Disconnect`（斷線未歸）、`Timeout`（閒置逾時），結算畫面會顯示原因。
 
 **SignalR Groups**：每個房間皆為一個 SignalR Group，確保廣播只在兩位玩家之間同步。
