@@ -31,6 +31,8 @@ export interface GameState {
   myConnectionId: string;
   myColor: PieceColor | null;
   isMyTurn: boolean;
+  /** 每步限時秒數；null＝不限時（AI 對 AI）。 */
+  turnLimitSeconds: number | null;
 }
 
 /** 象棋一步著法的起訖點。 */
@@ -55,6 +57,7 @@ export interface GameStateDto {
   legalMoves: BoardMove[] | null;
   lastMove: BoardMove | null;
   moveList: string[] | null;
+  turnLimitSeconds?: number | null;
 }
 
 export interface BoardCellDto {

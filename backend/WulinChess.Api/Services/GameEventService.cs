@@ -146,8 +146,12 @@ public sealed class GameEventService
         });
     }
 
+    /// <summary>前端開局「先攻／後攻」抽籤動畫的總長（略長於前端 FIRST_DRAW_MS）。</summary>
+    public static readonly TimeSpan FirstDrawTime = TimeSpan.FromMilliseconds(2600);
+
     public async Task SendOpeningAsync(GameRoom room)
     {
+        room.FirstMoveNotBefore = DateTime.UtcNow + FirstDrawTime;
         // 先手方先開口
         foreach (var player in room.Players.OrderBy(p => p.ConnectionId == room.CurrentTurnConnectionId ? 0 : 1))
             await SayAsync(room, player, DialogueEvent.Opening);

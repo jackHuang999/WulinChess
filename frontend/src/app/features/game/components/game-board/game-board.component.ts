@@ -19,8 +19,16 @@ import { MusicService } from '../../../../core/services/music.service';
 
 const BUBBLE_MS = 4000;
 
+/** 逾時或斷線落敗的原因：隨機挑一句，{who} 換成落敗的一方（我／對手／人物名）。 */
+const TIMEOUT_REASONS = [
+  '{who}被蛇魔女石化了',
+  '{who}被點穴不能動了',
+  '{who}好像在升天的路上',
+  '{who}中毒麻痺中',
+];
+
 const GAME_OVER_REASON: Record<string, string> = {
-  Forfeit: '一方投降或中途離開',
+  Forfeit: '有人落荒而逃了',
   Disconnect: '一方斷線未歸',
   Timeout: '閒置過久，輪到的一方超時判負',
   Checkmate: '將死',
@@ -155,6 +163,12 @@ export class GameBoardComponent implements OnInit, AfterViewInit, OnDestroy {
   /** 本局結算畫面要額外延後的時間。 */
   private revealHold = 0;
   showVenueIntro = true;   // 開局時於棋盤上浮現場地名與氛圍詩句
+  /** 開局先攻／後攻抽籤動畫：兩張人物卡旁的標籤快速互換、漸慢後停在實際的先手方。 */
+  firstDraw: { topFirst: boolean; done: boolean } | null = null;
+  private firstDrawKey = '';
+  private firstDrawTimer?: ReturnType<typeof setTimeout>;
+  /** 標籤停下後再停留多久（總長須略短於後端 GameEventService.FirstDrawTime）。 */
+  private static readonly FIRST_DRAW_HOLD_MS = 700;
   private bubbleTimers: Record<string, ReturnType<typeof setTimeout>> = {};
   private introTimer?: ReturnType<typeof setTimeout>;
 
@@ -181,6 +195,8 @@ export class GameBoardComponent implements OnInit, AfterViewInit, OnDestroy {
         this.state = s;
         if (variantChanged) this.computeCellSize();
         this.updateMusic();
+        this.maybeStartFirstDraw(s);
+        this.syncTurnClock(s);
         // 象棋沒有「久無進展」門檻，真人對真人隨時可以提和
         // 將死後、結算送達前（絕殺演出中）棋局已結束，按鈕一併收起
         if (s?.variant === 'Xiangqi') this.canProposeDraw = s.status === GameStatus.InProgress && this.drawAllowed;
@@ -248,6 +264,12 @@ export class GameBoardComponent implements OnInit, AfterViewInit, OnDestroy {
           this.surrenderTimer = setTimeout(() => this.surrender = null, 2600);
         }
         this.gameOverReason = GAME_OVER_REASON[reason ?? ''] ?? '';
+        if ((reason === 'Timeout' || reason === 'Disconnect') && winnerId !== 'draw') {
+          const loser = this.state?.players.find(p => p.connectionId !== winnerId) ?? null;
+          const who = this.isSpectator ? (this.characterOf(loser)?.name ?? '對手')
+            : loser?.connectionId === this.signalr.connectionId ? '我' : '對手';
+          this.gameOverReason = TIMEOUT_REASONS[Math.floor(Math.random() * TIMEOUT_REASONS.length)].replace('{who}', who);
+        }
         this.revealHold = this.isXiangqi && (reason === 'Checkmate' || reason === 'Stalemate')
           ? GameBoardComponent.MATE_BOARD_MS : 0;
         this.gameOverAt = Date.now();
@@ -368,6 +390,7 @@ export class GameBoardComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.stopTurnClock();
     this.subs.unsubscribe();
     this.music.stop();
     this.destroy$.next();
@@ -390,7 +413,7 @@ export class GameBoardComponent implements OnInit, AfterViewInit, OnDestroy {
 
   private updateMusic(): void {
     const url = this.venue?.music;
-    if (url) this.music.play(url);
+    if (url && !this.gameOverShown) this.music.play(url);   // 結算後不再重播（上訴再戰時 gameOverShown 會重設）
   }
 
   get isSpectator(): boolean { return !!this.state?.isSpectator; }
@@ -449,7 +472,7 @@ export class GameBoardComponent implements OnInit, AfterViewInit, OnDestroy {
 
   isActive(player: PlayerInfo | null): boolean {
     const s = this.state;
-    return !!s && !!player && s.status === GameStatus.InProgress && s.currentTurnConnectionId === player.connectionId;
+    return !!s && !!player && !this.firstDraw && s.status === GameStatus.InProgress && s.currentTurnConnectionId === player.connectionId;
   }
 
   /** 觀戰時頁首顯示輪到誰。 */
@@ -576,8 +599,98 @@ export class GameBoardComponent implements OnInit, AfterViewInit, OnDestroy {
   /** 下方玩家執黑時棋盤旋轉，自己（觀戰時為玩家A）永遠在下方。 */
   get boardFlipped(): boolean { return this.bottomPlayer?.color === PieceColor.Black; }
 
+  /** 先後攻抽籤動畫還在跑（尚未停下）：暫不接受棋盤操作。 */
+  get firstDrawRunning(): boolean { return !!this.firstDraw && !this.firstDraw.done; }
+
+  /** 剛開局、盤面還沒有任何一步時，播放先攻／後攻抽籤動畫（同一局只播一次）。 */
+  private maybeStartFirstDraw(s: GameState | null): void {
+    if (!s || s.status !== GameStatus.InProgress || !s.currentTurnConnectionId) return;
+    const key = s.roomId;
+    if (this.firstDrawKey === key) return;
+    const fresh = s.variant === 'Xiangqi'
+      ? s.moveList.length === 0
+      : s.board.every(r => r.every(c => c.isFaceDown));
+    if (!fresh) { this.firstDrawKey = key; return; }
+    this.firstDrawKey = key;
+
+    const firstIsTop = s.currentTurnConnectionId === this.topPlayer?.connectionId;
+    const delays: number[] = [];
+    for (let d = 85; d < 420; d *= 1.2) delays.push(d);   // 越換越慢
+    let topFirst = firstIsTop !== (delays.length % 2 === 1);   // 倒推起點，讓最後一次剛好停在實際先手
+    clearTimeout(this.firstDrawTimer);
+    this.firstDraw = { topFirst, done: false };
+    this.sound.play('tick');
+    let i = 0;
+    const step = () => {
+      if (i < delays.length) {
+        this.firstDrawTimer = setTimeout(() => {
+          topFirst = !topFirst;
+          this.firstDraw = { topFirst, done: false };
+          this.sound.play('tick');
+          step();
+        }, delays[i++]);
+      } else {
+        this.firstDraw = { topFirst, done: true };
+        this.firstDrawTimer = setTimeout(() => this.firstDraw = null, GameBoardComponent.FIRST_DRAW_HOLD_MS);
+      }
+    };
+    step();
+  }
+
+  // ── 每步限時倒數（只計真人的回合；實際的超時判負由伺服器執行，這裡只負責顯示）──
+  turnSecondsLeft: number | null = null;
+  private turnKey = '';
+  private turnDeadline = 0;
+  private turnTimer?: ReturnType<typeof setInterval>;
+  private static readonly WARN_TICK_SECONDS = 5;
+
+  private syncTurnClock(s: GameState | null): void {
+    const limit = s?.turnLimitSeconds;
+    const cur = s?.players.find(p => p.connectionId === s.currentTurnConnectionId);
+    if (!s || s.status !== GameStatus.InProgress || !limit || !cur || cur.isAi) { this.stopTurnClock(); return; }
+    if (this.turnKey === s.currentTurnConnectionId) return;   // 同一回合的狀態更新不重新計時
+    this.turnKey = s.currentTurnConnectionId!;
+    // 開局時先攻／後攻動畫約 2.5 秒，伺服器從動畫播完才開始算
+    this.turnDeadline = Date.now() + (this.firstDraw ? 2500 : 0) + limit * 1000;
+    this.turnSecondsLeft = limit;
+    clearInterval(this.turnTimer);
+    this.turnTimer = setInterval(() => this.tickTurnClock(cur.connectionId === s.myConnectionId), 250);
+  }
+
+  private tickTurnClock(myTurn: boolean): void {
+    const left = Math.max(0, Math.ceil((this.turnDeadline - Date.now()) / 1000));
+    const limit = this.state?.turnLimitSeconds ?? left;
+    const shown = Math.min(left, limit);
+    if (shown !== this.turnSecondsLeft) {
+      this.turnSecondsLeft = shown;
+      // 最後幾秒每秒響一聲，只提醒輪到我的時候
+      if (myTurn && shown > 0 && shown <= GameBoardComponent.WARN_TICK_SECONDS && !this.firstDraw) this.sound.play('tick');
+    }
+    if (left === 0) clearInterval(this.turnTimer);   // 歸零後等伺服器判定
+  }
+
+  private stopTurnClock(): void {
+    clearInterval(this.turnTimer);
+    this.turnKey = '';
+    this.turnSecondsLeft = null;
+  }
+
+  /** 該玩家這一步剩餘秒數（只在輪到他、且動畫結束後顯示）。 */
+  countdownOf(player: PlayerInfo | null): number | null {
+    const s = this.state;
+    if (!s || !player || this.firstDraw || this.turnSecondsLeft === null) return null;
+    return s.currentTurnConnectionId === player.connectionId ? this.turnSecondsLeft : null;
+  }
+
+  /** 人物卡旁的「先攻／後攻」標籤（動畫期間才有）。 */
+  orderOf(side: 'top' | 'bottom'): '' | '先攻' | '後攻' {
+    const d = this.firstDraw;
+    if (!d) return '';
+    return (side === 'top') === d.topFirst ? '先攻' : '後攻';
+  }
+
   get canMoveNow(): boolean {
-    return !this.ultimate && !!this.state && this.state.isMyTurn && this.state.status === GameStatus.InProgress;
+    return !this.ultimate && !this.firstDrawRunning && !!this.state && this.state.isMyTurn && this.state.status === GameStatus.InProgress;
   }
 
   /** 正被將軍的一方：下一手方。 */
@@ -611,7 +724,7 @@ export class GameBoardComponent implements OnInit, AfterViewInit, OnDestroy {
 
   isDraggable(row: number, col: number): boolean {
     const s = this.state;
-    if (!s || !s.isMyTurn || s.status !== GameStatus.InProgress) return false;
+    if (!s || !s.isMyTurn || s.status !== GameStatus.InProgress || this.firstDrawRunning) return false;
     const cell = s.board[row][col];
     return !cell.isEmpty && !cell.isFaceDown && cell.pieceColor === s.myColor;
   }
@@ -699,7 +812,7 @@ export class GameBoardComponent implements OnInit, AfterViewInit, OnDestroy {
   onCellClick(row: number, col: number): void {
     const state = this.state;
     // 大絕招演出中棋步尚未送達，盤面與輪次還是舊的，不接受操作
-    if (this.ultimate || !state || !state.isMyTurn || state.status !== GameStatus.InProgress) return;
+    if (this.ultimate || this.firstDrawRunning || !state || !state.isMyTurn || state.status !== GameStatus.InProgress) return;
 
     const cell = state.board[row][col];
 
@@ -810,6 +923,7 @@ export class GameBoardComponent implements OnInit, AfterViewInit, OnDestroy {
     clearTimeout(this.revealTimer);
     this.revealTimer = setTimeout(() => {
       this.gameOverShown = true;
+      this.music.stop();   // 結算畫面出現後場地的背景音樂就結束了（勝負音效不受影響）
       this.playResultSound();
       this.startAutoClose();
     }, Math.max(0, this.revealAt - now));
@@ -876,6 +990,10 @@ export class GameBoardComponent implements OnInit, AfterViewInit, OnDestroy {
     this.tournamentDecision = '';
     this.selectedRow = this.selectedCol = -1;
     this.moveListOpen = false;
+    this.stopTurnClock();
+    this.firstDrawKey = '';
+    clearTimeout(this.firstDrawTimer);
+    this.firstDraw = null;
     this.showVenueIntro = true;
     clearTimeout(this.introTimer);
     this.introTimer = setTimeout(() => this.showVenueIntro = false, 3200);

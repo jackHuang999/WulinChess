@@ -39,6 +39,7 @@ public static class WulinHost
         builder.Services.AddSingleton<GameEventService>();
         builder.Services.AddSingleton<TournamentService>();
         builder.Services.AddHostedService<CleanUpService>();
+        builder.Services.AddHostedService<TurnClockService>();
 
         // CORS（開發期間允許 Angular dev server）
         builder.Services.AddCors(options =>

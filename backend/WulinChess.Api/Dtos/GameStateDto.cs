@@ -12,5 +12,6 @@ public record GameStateDto(
     bool InCheck = false,                        // 以下三項只有象棋使用
     List<BoardMoveDto>? LegalMoves = null,
     BoardMoveDto? LastMove = null,
-    List<string>? MoveList = null
+    List<string>? MoveList = null,
+    int? TurnLimitSeconds = null                 // 每步限時秒數；null＝不限時（AI 對 AI）
 );

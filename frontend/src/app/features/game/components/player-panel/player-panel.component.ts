@@ -21,6 +21,12 @@ export class PlayerPanelComponent implements OnChanges, OnDestroy {
   @Input() bubbleBelow = false;
   /** 大絕招台詞（吃將帥）：泡泡改為金色發光樣式。 */
   @Input() bubbleUltimate = false;
+  /** 開局抽籤動畫的「先攻／後攻」大標籤；空字串表示不顯示。 */
+  @Input() order: '' | '先攻' | '後攻' = '';
+  /** 動畫已停下：先攻方放光，後攻方變暗。 */
+  @Input() orderFinal = false;
+  /** 這一步剩餘秒數（輪到真人且有限時才有值）。 */
+  @Input() countdown: number | null = null;
 
   /** 已打出的字數；尚未打出的部分以透明字佔位，泡泡大小一開始就固定，不會邊打邊跳動。 */
   typed = 0;

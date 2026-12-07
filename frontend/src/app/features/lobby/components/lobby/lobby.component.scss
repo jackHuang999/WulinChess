@@ -501,6 +501,26 @@
       transform: translateY(0);
       box-shadow: 0 1px 0 #4a8fc4, 0 1px 3px rgba(0, 0, 0, 0.35);
     }
+
+    // 等待對手：加入戰局＝淺黃色
+    &.Waiting {
+      border-color: #fff3c4;
+      background: linear-gradient(180deg, #fff3c4 0%, #f2d776 100%);
+      color: #4a3600;
+      box-shadow: 0 2px 0 #c4a233, 0 2px 6px rgba(0, 0, 0, 0.35);
+      &:hover { box-shadow: 0 5px 0 #c4a233, 0 8px 16px rgba(240, 210, 90, 0.45); }
+      &:active { box-shadow: 0 1px 0 #c4a233, 0 1px 3px rgba(0, 0, 0, 0.35); }
+    }
+
+    // 對戰中：觀戰＝淺綠色
+    &.Playing {
+      border-color: #dcf7d8;
+      background: linear-gradient(180deg, #d6f5d0 0%, #92d68a 100%);
+      color: #0f3a14;
+      box-shadow: 0 2px 0 #55a34d, 0 2px 6px rgba(0, 0, 0, 0.35);
+      &:hover { box-shadow: 0 5px 0 #55a34d, 0 8px 16px rgba(110, 200, 100, 0.45); }
+      &:active { box-shadow: 0 1px 0 #55a34d, 0 1px 3px rgba(0, 0, 0, 0.35); }
+    }
   }
 
   .hint.center { text-align: center; }

@@ -395,6 +395,7 @@ export class TournamentBracketComponent implements OnInit, OnDestroy {
         do { pick = pool[Math.floor(Math.random() * pool.length)]; } while (pick === last || pick === target);
         last = pick;
         this.spinChar = pick;
+        this.sound.play('tick');
         await wait(delay);
         delay *= 1.25;
       }

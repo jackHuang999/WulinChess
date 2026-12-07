@@ -53,6 +53,10 @@ public class AiPlayerService : IAiPlayerService
         {
             try
             {
+                // 開局的先後攻抽籤動畫還在播：等它播完才下第一手
+                var wait = room.FirstMoveNotBefore - DateTime.UtcNow;
+                if (wait > TimeSpan.Zero) await Task.Delay(wait);
+
                 var started = Stopwatch.StartNew();
                 var action = await _brains[room.Variant].ChooseActionAsync(room, aiId, ai.AiDifficulty);
 

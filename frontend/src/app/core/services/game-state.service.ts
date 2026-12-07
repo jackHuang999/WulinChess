@@ -66,6 +66,7 @@ export class GameStateService implements OnDestroy {
       myConnectionId: myId,
       myColor,
       isMyTurn: dto.currentTurnConnectionId === myId,
+      turnLimitSeconds: dto.turnLimitSeconds ?? null,
     });
   }
 

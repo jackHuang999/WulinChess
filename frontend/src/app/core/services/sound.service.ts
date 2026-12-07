@@ -1,7 +1,7 @@
 import { Injectable } from '@angular/core';
 
 export type SoundName =
-  'capture' | 'flip' | 'move' | 'ultimate' | 'victory' | 'defeat' | 'champion' | 'check';
+  'capture' | 'flip' | 'move' | 'ultimate' | 'victory' | 'defeat' | 'champion' | 'check' | 'tick';
 
 /** 音效檔（assets/wuxia/sfx/，由 tools/sfx-art/generate.py 產生）。 */
 const FILES: Record<SoundName, string> = {
@@ -13,6 +13,7 @@ const FILES: Record<SoundName, string> = {
   defeat: '06-defeat',
   champion: '07-champion-cheer',
   check: '08-check-warning',
+  tick: '09-tick',          // 抽籤動畫（先攻後攻、爭霸賽抽對手）的切換聲
 };
 
 const MUTED_KEY = 'wulinchess_muted';

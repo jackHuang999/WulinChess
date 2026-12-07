@@ -44,7 +44,9 @@
       [active]="isActive(topPlayer)"
       [bubble]="bubbleOf(topPlayer)"
       [bubbleUltimate]="ultimateSpeaker === topPlayer?.connectionId"
-      [bubbleBelow]="false">
+      [bubbleBelow]="false"
+      [order]="orderOf('top')" [orderFinal]="!!firstDraw?.done"
+      [countdown]="countdownOf(topPlayer)">
     </app-player-panel>
 
     <app-xiangqi-board *ngIf="state && isXiangqi"
@@ -111,7 +113,9 @@
       [active]="isActive(bottomPlayer)"
       [bubble]="bubbleOf(bottomPlayer)"
       [bubbleUltimate]="ultimateSpeaker === bottomPlayer?.connectionId"
-      [bubbleBelow]="true">
+      [bubbleBelow]="true"
+      [order]="orderOf('bottom')" [orderFinal]="!!firstDraw?.done"
+      [countdown]="countdownOf(bottomPlayer)">
     </app-player-panel>
 
       <div class="quick-chat" *ngIf="canQuickChat" (click)="$event.stopPropagation()">

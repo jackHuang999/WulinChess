@@ -77,6 +77,11 @@ def flip():
     return reverb(x, 0.1, 0.12)
 
 
+def tick():
+    """抽籤動畫的切換聲：短促清脆的木魚點擊，會連續密集播放，所以又短又輕。"""
+    return wood_hit(0.09, pitch=1.35)
+
+
 def swept_noise(t, centre, width=0.55):
     """中心頻率隨時間變化的帶通雜訊（以短時頻域濾波實作）。"""
     size, hop = 1024, 256
@@ -244,6 +249,7 @@ SOUNDS = [
     ("06-defeat", defeat, 2.0, -0.8),
     ("07-champion-cheer", cheer, 3.0, -2.0),
     ("08-check-warning", check_alarm, 0.5, -4.9),
+    ("09-tick", tick, 0.09, -9.0),
 ]
 
 

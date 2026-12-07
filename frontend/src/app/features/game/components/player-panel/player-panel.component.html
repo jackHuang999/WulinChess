@@ -10,7 +10,9 @@
         class="side-piece" [class.red]="colorText === '紅方'" [class.black]="colorText === '黑方'">{{ colorText === '紅方' ? '帥' : '將' }}</span></ng-container>
     </div>
   </div>
+  <div class="order" *ngIf="order" [class.first]="order === '先攻'" [class.final]="orderFinal">{{ order }}</div>
   <span class="turn" *ngIf="active">行棋中</span>
+  <span class="clock" *ngIf="countdown !== null" [class.warn]="countdown <= 10">⏱ {{ countdown }}</span>
 
   <div class="bubble" *ngIf="bubble" [class.below]="bubbleBelow" [class.ultimate]="bubbleUltimate">{{ shownText }}<span class="rest">{{ restText }}</span></div>
 </div>

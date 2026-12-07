@@ -17,6 +17,9 @@ public class GameRoom
     public string? CurrentTurnConnectionId { get; set; }
     public GameStatus Status { get; set; } = GameStatus.Waiting;
     public DateTime LastActivityAt { get; set; } = DateTime.UtcNow;
+
+    /// <summary>開局「先攻／後攻」抽籤動畫播完的時間；AI 的第一手不會早於此刻。</summary>
+    public DateTime FirstMoveNotBefore { get; set; } = DateTime.MinValue;
     public string? WinnerId { get; set; }
     /// <summary>規則判定的結束原因（象棋：Checkmate、Stalemate、PerpetualCheck、PerpetualChase、Repetition、NaturalLimit、Insufficient、MoveLimit）；暗棋不使用。</summary>
     public string? EndReason { get; set; }
