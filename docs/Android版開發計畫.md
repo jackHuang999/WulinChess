@@ -194,11 +194,7 @@ build-apk.bat
 
 ### 7.2 M0 驗證結果（2026-12-04）
 
-驗證程式是一次性的最小 App（`tools/android-spike/`，未納入版控）。建置：
-
-```
-dotnet build tools/android-spike/Spike.csproj -c Release -p:AndroidSdkDirectory="C:\Program Files (x86)\Androidndroid-sdk" -p:JavaSdkDirectory="C:\Program Files (x86)\Android\openjdk\jdk-17.0.14"
-```
+以一次性的最小 App 驗證（Kestrel + 一個 SignalR Hub + WebView 一頁 HTML），驗證完已刪除。
 
 | 項目 | 結果 |
 |---|---|
