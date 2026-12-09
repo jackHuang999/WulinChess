@@ -38,6 +38,9 @@ public class GameRoom
     // 棋步紀錄：暗棋只保留最後 10 步（長追追蹤），象棋保留整局
     public List<MoveRecord> MoveHistory { get; set; } = new();
 
+    /// <summary>暗棋：上次吃子或翻牌之後的走子紀錄，供 AI 判斷是否在來回走。</summary>
+    public List<MoveRecord> QuietMoves { get; } = new();
+
     // 連續無意義走位計數（翻牌或吃子時歸零）
     public int IdleMoveCount { get; set; } = 0;
 

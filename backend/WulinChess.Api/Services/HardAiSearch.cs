@@ -11,7 +11,10 @@ namespace WulinChess.Api.Services;
 public sealed class HardAiSearch
 {
     /// <summary>搜尋強度：最大迭代深度、吃子延伸深度、每步思考時間。</summary>
-    public sealed record SearchProfile(int MaxDepth, int MaxQuiesceDepth, TimeSpan ThinkTime);
+    /// <param name="SearchFlipReply">搜尋內部把「改為翻牌」算成讓出一手、由對手接著走；否則直接取靜態評估。</param>
+    /// <param name="UseEndgame">盤面全翻開且棋子夠少時查殘局表（<see cref="DarkEndgame"/>）。</param>
+    public sealed record SearchProfile(int MaxDepth, int MaxQuiesceDepth, TimeSpan ThinkTime,
+        bool SearchFlipReply = false, bool UseEndgame = false);
 
     private const int Size = 32, Empty = 0, Hidden = -1;
     private const int General = (int)PieceType.General;
@@ -20,6 +23,8 @@ public sealed class HardAiSearch
     private const int Win = 1_000_000, Infinity = Win + 1000;
     private const int MaxPly = 32, MaxMoves = 128;
     private const int MobilityWeight = 3, PursuitWeight = 3, RepetitionPenalty = 40;
+    // 這一手就吃到子的加分（棋子價值除以此數）：否則「現在吃」與「下一手再吃」同分，會一直拖
+    private const int EarlyCaptureDivisor = 5;
 
     // 以卒 = 100 為單位；砲翻山吃子不限等級，價值高於車、馬
     private static readonly int[] BaseValue = { 0, 1200, 600, 300, 180, 120, 280, 100 };
@@ -34,6 +39,7 @@ public sealed class HardAiSearch
     private readonly int[][] _orderBuf = new int[MaxPly][];
     private readonly int[] _evalBuf = new int[MaxMoves];
     private int _maxQuiesceDepth = 8;
+    private bool _searchFlipReply;
     private long _deadline = long.MaxValue;
     private int _nodes;
     private bool _aborted;
@@ -69,22 +75,36 @@ public sealed class HardAiSearch
     public static AiAction? ChooseAction(GameRoom room, string aiConnectionId, SearchProfile profile, bool preferFlip = false)
     {
         var ai = room.Players.FirstOrDefault(p => p.ConnectionId == aiConnectionId);
-        var search = new HardAiSearch(room.Board) { _maxQuiesceDepth = profile.MaxQuiesceDepth };
+        var search = new HardAiSearch(room.Board)
+        {
+            _maxQuiesceDepth = profile.MaxQuiesceDepth,
+            _searchFlipReply = profile.SearchFlipReply,
+        };
 
         // 開局尚未分配顏色：只能翻牌
         if (ai?.Color == null) return search.RandomFlip();
 
-        var repeats = room.MoveHistory
+        // 殘局表有必勝（或只能拖延）的著法就直接走；否則只在不會輸的著法中搜尋
+        HashSet<int>? allowed = null;
+        if (profile.UseEndgame)
+        {
+            var (move, safe) = DarkEndgame.Consult(room, ai.Color.Value);
+            if (move != null) return move;
+            allowed = safe;
+        }
+
+        var repeats = room.QuietMoves
             .Where(m => m.ConnectionId == aiConnectionId)
             .GroupBy(m => Encode(m.FromRow * 8 + m.FromCol, m.ToRow * 8 + m.ToCol))
             .ToDictionary(g => g.Key, g => g.Count());
 
-        return search.Run(ai.Color == PieceColor.Red ? 0 : 1, profile.MaxDepth, profile.ThinkTime, repeats, preferFlip);
+        return search.Run(ai.Color == PieceColor.Red ? 0 : 1, profile.MaxDepth, profile.ThinkTime, repeats, preferFlip, allowed);
     }
 
     // ──────────────────────── 根節點：迭代加深 ────────────────────────
 
-    private AiAction? Run(int side, int maxDepth, TimeSpan budget, Dictionary<int, int> repeats, bool preferFlip)
+    private AiAction? Run(int side, int maxDepth, TimeSpan budget, Dictionary<int, int> repeats, bool preferFlip,
+        HashSet<int>? allowed)
     {
         var rootMoves = new int[MaxMoves];
         int moveCount = GenMoves(side, rootMoves, capturesOnly: false);
@@ -125,9 +145,14 @@ public sealed class HardAiSearch
         bool skipIdleMoves = preferFlip && hidden.Length > 0;
         for (int k = 0; k < moveCount; k++)
         {
-            if (skipIdleMoves && _cells[To(rootMoves[k])] == Empty) continue; // 走到空格＝無效步
-            double s = moveScores![k] - repeats.GetValueOrDefault(rootMoves[k]) * RepetitionPenalty
-                       + Random.Shared.Next(8);
+            if (allowed != null && !allowed.Contains(rootMoves[k])) continue;
+            int target = _cells[To(rootMoves[k])];
+            if (skipIdleMoves && target == Empty) continue; // 走到空格＝無效步
+            // 重複扣分只針對走到空格：吃子不會回到走過的局面
+            double s = moveScores![k] + Random.Shared.Next(8)
+                       + (target == Empty
+                           ? -repeats.GetValueOrDefault(rootMoves[k]) * RepetitionPenalty
+                           : BaseValue[target & 7] / EarlyCaptureDivisor);
             if (s > bestScore) { bestScore = s; bestIndex = k; }
         }
         for (int h = 0; h < hidden.Length; h++)
@@ -179,7 +204,8 @@ public sealed class HardAiSearch
 
     // ──────────────────────── 搜尋 ────────────────────────
 
-    private int Negamax(int depth, int alpha, int beta, int side, int ply)
+    /// <param name="mayPass">是否可用「讓一手」近似翻牌；不可連續兩手。</param>
+    private int Negamax(int depth, int alpha, int beta, int side, int ply, bool mayPass = true)
     {
         if (TimedOut()) return 0;
         int terminal = TerminalScore(side, ply);
@@ -194,11 +220,17 @@ public sealed class HardAiSearch
         int best = -Infinity;
         if (canFlip)
         {
-            // 搜尋內部不展開翻牌，以靜態評估近似「改為翻牌」的價值
-            best = Evaluate(side);
+            // 搜尋內部不展開翻牌：以靜態評估近似，或（SearchFlipReply）讓出一手由對手接著走
+            if (!_searchFlipReply) best = Evaluate(side);
+            else if (mayPass)
+            {
+                best = -Negamax(depth - 2, -beta, -alpha, 1 - side, ply + 1, mayPass: false);
+                if (_aborted) return 0;
+            }
             if (best >= beta) return best;
             if (best > alpha) alpha = best;
         }
+        if (n == 0 && best == -Infinity) return Evaluate(side); // 只能翻牌、但不可連讓兩手
 
         OrderMoves(moves, n, ply);
         for (int k = 0; k < n; k++)

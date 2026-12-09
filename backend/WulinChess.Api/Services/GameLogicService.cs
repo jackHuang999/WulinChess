@@ -62,6 +62,7 @@ public class GameLogicService : IGameLogicService
 
         // 翻牌：重置閒置計數
         room.IdleMoveCount = 0;
+        room.QuietMoves.Clear();
 
         var winner = CheckWinner(room);
         if (winner == null)
@@ -147,8 +148,13 @@ public class GameLogicService : IGameLogicService
         bool chaseWarning = room.MoveHistory.Count(m => m == record) >= 3;
 
         // ② 閒置計數：吃子或翻牌歸零，否則累加
-        if (isCapture) room.IdleMoveCount = 0;
-        else           room.IdleMoveCount++;
+        if (isCapture) { room.IdleMoveCount = 0; room.QuietMoves.Clear(); }
+        else
+        {
+            room.IdleMoveCount++;
+            room.QuietMoves.Add(record);
+            if (room.QuietMoves.Count > 60) room.QuietMoves.RemoveAt(0);   // 真人對真人沒有步數和局，設上限
+        }
         bool idleWarning = room.IdleMoveCount >= 30;
 
         var winner = CheckWinner(room);

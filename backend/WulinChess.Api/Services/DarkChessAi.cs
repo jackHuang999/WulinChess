@@ -10,9 +10,10 @@ public sealed class DarkChessAi : IVariantAi
     // 搜尋型難度的強度設定（迭代加深上限／吃子延伸上限／每步思考時間）
     // 大師兄 2 層／2 層／0.8 秒、掌門人 3 層／4 層／1.8 秒、一代宗師 6 層／8 層／3.2 秒。
     // 第 1 層不受時限，第 2 層起超時即採用上一個完整層的結果。
+    // 掌門人與一代宗師另外：搜尋翻牌時算對手的回應、殘局查表；大師兄不啟用，保持級距。
     private static readonly HardAiSearch.SearchProfile AdvancedProfile = new(2, 2, TimeSpan.FromMilliseconds(800));
-    private static readonly HardAiSearch.SearchProfile HardProfile     = new(3, 4, TimeSpan.FromMilliseconds(1800));
-    private static readonly HardAiSearch.SearchProfile MasterProfile   = new(6, 8, TimeSpan.FromMilliseconds(3200));
+    private static readonly HardAiSearch.SearchProfile HardProfile     = new(3, 4, TimeSpan.FromMilliseconds(1800), SearchFlipReply: true, UseEndgame: true);
+    private static readonly HardAiSearch.SearchProfile MasterProfile   = new(6, 8, TimeSpan.FromMilliseconds(3200), SearchFlipReply: true, UseEndgame: true);
 
     // 棋子價值（與 GameLogicService.Rank 相同）
     private static readonly Dictionary<PieceType, int> PieceValue = new()
