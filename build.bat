@@ -1,5 +1,10 @@
 @echo off
 echo === 棋盤論劍闖江湖 - 建置腳本 ===
+rem  build.bat [版本號]；省略時依 version.txt 與目前時間產生
+set "VERSION=%~1"
+if "%VERSION%"=="" for /f "usebackq delims=" %%v in (`powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0tools\release\version.ps1"`) do set "VERSION=%%v"
+if "%VERSION%"=="" (echo 無法取得版本號！ & exit /b 1)
+echo 版本號：%VERSION%
 
 echo.
 echo [1/3] 編譯 Angular 前端...
@@ -18,6 +23,7 @@ dotnet publish backend/WulinChess.Api/WulinChess.Api.csproj ^
   -r win-x64 ^
   --self-contained true ^
   -p:PublishSingleFile=true ^
+  -p:Version=%VERSION% -p:FileVersion=%VERSION% -p:InformationalVersion=%VERSION% ^
   -o ./publish
 if %errorlevel% neq 0 (echo 後端發布失敗！ & exit /b 1)
 

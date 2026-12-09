@@ -289,15 +289,17 @@ dotnet build backend/WulinChess.Android/WulinChess.Android.csproj -c Release
 powershell -ExecutionPolicy Bypass -File toolsndroid-signing\create-keystore.ps1
 ```
 
-**每次發布**（版本號要比上一版大）：
+**每次發布**：
 
 ```
-build-apk.bat -Version 1.0.0
+build-apk.bat                              # 版本號依 version.txt 與目前時間產生
+build-apk.bat -Version 1.0.1209.1530       # 指定版本號
+build-release.bat                          # APK、PC 版、安裝包用同一版號
 ```
 
 - 流程：建置前端 → arm64 Release → 簽章 → `publish\WulinChess-v<版本>.apk`，最後印出簽章者。
 - 金鑰預設在專案的 `keystore\wulinchess.keystore`；`/keystore/`、`*.keystore`、`*.jks` 都列入 `.gitignore`，版控上沒有備份，須另外保存。密碼只放在打包程序的環境變數，不寫入檔案或命令列。
-- 版本號 `主.次.修訂` 換算 versionCode（1.2.3 → 10203）。
+- 版本號為 `<version.txt>.<月日>.<時分>`，前兩段在根目錄 `version.txt` 手動維護。versionCode 與版本號分開，取 2025-01-01 起算的分鐘數，只會往上升（月日時分跨年會歸零，不能拿來換算）。不改寫專案檔。
 - `-DebugKey`：以開發用除錯金鑰打包，只供自己測試，檔名帶 `-debugkey`。
 - App 圖示：自適應圖示，由 `tools/android-icon/make_icon.py` 從封面人物產生。
 - `build.bat` 打包桌機版後會順便以 Android 目標編譯一次共用原始碼（未安裝 workload 則略過）。

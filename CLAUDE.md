@@ -22,7 +22,11 @@ dotnet test backend/WulinChess.Tests                               # 測試
 
 # Android 版 (backend/WulinChess.Android，需 .NET 10 android workload；先執行 npm run build)
 dotnet build backend/WulinChess.Android/WulinChess.Android.csproj -c Release   # APK 在 bin/Release/net10.0-android/
-build-apk.bat -Version 1.0.0       # 發布版：前端＋arm64＋正式金鑰簽章 → publish/（金鑰見 docs/Android版開發計畫.md 7.7）
+build-apk.bat                      # 發布版：前端＋arm64＋正式金鑰簽章 → publish/（金鑰見 docs/Android版開發計畫.md 7.7）
+
+# 版本號：<version.txt 的前兩段（手動維護）>.<月日>.<時分>，PC 與 Android 共用（tools/release/version.ps1）
+# Android 的 versionCode 另取 2025-01-01 起算的分鐘數（只能往上升）
+build-release.bat                  # APK＋PC＋安裝包，一次產生、三者同一版號；build-apk.bat／build.bat 單獨執行時各自取當下時間
 
 # 一鍵打包成單一 .exe（Windows）
 build.bat
@@ -32,7 +36,7 @@ bash build.sh
 # build.bat 與 build.sh 皆為自含式發布，執行端不必安裝 .NET
 
 # 電腦版安裝包（Windows，需 Inno Setup 6；先執行 build.bat）
-installer\build-installer.bat 1.0.1   # 產出 installer/output/WulinChess-Setup-v<版本>.exe（省略版本號時用 .iss 內的預設值）
+installer\build-installer.bat      # 產出 installer/output/WulinChess-Setup-v<版本>.exe（版本號讀自 publish 的 exe）
 # installer/WulinChess.iss 只收 exe、aspnetcorev2_inprocess.dll、appsettings.json、Content/、wwwroot/；publish 新增必要檔案時要一併加入
 # 捷徑執行 installer/start-game.bat（啟動伺服器後開啟 http://localhost:5000）
 ```

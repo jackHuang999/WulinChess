@@ -1,7 +1,7 @@
 ﻿# 打包可發布的 APK：建置前端 → 以正式金鑰簽章的 arm64 Release → publish\WulinChess-v<版本>.apk
 # 一般用法見專案根目錄的 build-apk.bat。
 param(
-    [string]$Version,                 # 例如 1.0.0；省略時沿用專案檔的版本號
+    [string]$Version,                 # 例如 1.0.1209.1530；省略時依 version.txt 與目前時間產生
     [string]$KeyStore = (Join-Path $PSScriptRoot '..\..\keystore\wulinchess.keystore'),
     [string]$Alias = 'wulinchess',
     [switch]$DebugKey,                # 只供自己測試：改用開發用除錯金鑰
@@ -20,13 +20,13 @@ function Stop-Build([string]$message) {
     exit 1
 }
 
-# 版本號：1.2.3 → 顯示 1.2.3、versionCode 10203（新版的 versionCode 必須比舊版大才能覆蓋安裝）
-$versionArgs = @()
-if ($Version) {
-    if ($Version -notmatch '^(\d{1,3})\.(\d{1,2})(\.(\d{1,2}))?$') { Stop-Build "版本號格式應為 主.次 或 主.次.修訂（次與修訂最多兩位）：$Version" }
-    $code = [int]$Matches[1] * 10000 + [int]$Matches[2] * 100 + [int]$(if ($Matches[4]) { $Matches[4] } else { 0 })
-    $versionArgs = @("-p:ApplicationDisplayVersion=$Version", "-p:ApplicationVersion=$code")
-}
+# 版本號：省略 -Version 時為 <version.txt>.<月日>.<時分>（tools\release\version.ps1）。
+# versionCode 與版本號分開，取 2025-01-01 起算的分鐘數：Android 只允許往上升，月日時分跨年會歸零，不能拿來換算。
+if (-not $Version) { $Version = & (Join-Path $root 'tools\release\version.ps1') }
+if ($Version -notmatch '^\d{1,5}(\.\d{1,5}){1,3}$') { Stop-Build "版本號格式應為 2～4 段數字：$Version" }
+$code = [int][Math]::Floor(((Get-Date).ToUniversalTime() - [datetime]'2025-01-01').TotalMinutes)
+$versionArgs = @("-p:ApplicationDisplayVersion=$Version", "-p:ApplicationVersion=$code")
+Write-Host "版本號：$Version（versionCode $code）" -ForegroundColor Cyan
 
 if ($DebugKey) {
     $KeyStore = Join-Path $env:LOCALAPPDATA 'Xamarin\Mono for Android\debug.keystore'
