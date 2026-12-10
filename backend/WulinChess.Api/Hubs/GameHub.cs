@@ -3,6 +3,7 @@ using WulinChess.Api.Models;
 using WulinChess.Api.Models.Enums;
 using WulinChess.Api.Services;
 using WulinChess.Api.Services.Interfaces;
+using WulinChess.Api.Services.Skills;
 using Microsoft.AspNetCore.SignalR;
 
 namespace WulinChess.Api.Hubs;
@@ -210,10 +211,45 @@ public class GameHub : Hub
         var (isValid, errorMsg) = logic.ValidateMove(room, connId, fromRow, fromCol, toRow, toCol);
         if (!isValid) { await SendError("INVALID_MOVE", errorMsg!); return; }
 
+        var moverType = room.Board[fromRow, fromCol]!.Type;   // 走完（含自爆）後棋子可能已不在目標格
         var result = logic.ExecuteMove(room, fromRow, fromCol, toRow, toCol);
-        var moverType = room.Board[toRow, toCol]!.Type;
         await _events.BroadcastMoveAsync(room, connId, moverType, result);
         await _aiService.TriggerAiMoveAsync(room);
+    }
+
+    // ──────────────────────── 絕技（絕技暗棋） ────────────────────────
+
+    /// <summary>發動絕技（不佔手，發動後仍要翻牌或走子）。targets 由前端依 <see cref="GetSkillView"/> 的可選格子選出。</summary>
+    public async Task UseSkill(List<CellRef> targets)
+    {
+        var connId = Context.ConnectionId;
+        var room = _roomService.GetRoomByConnectionId(connId);
+        if (room == null) { await SendError("ROOM_NOT_FOUND", "找不到您的對局"); return; }
+
+        var (error, outcome, skill) = SkillEngine.Use(room, connId, targets ?? new());
+        if (error != null) { await SendError("INVALID_SKILL", error); return; }
+        await _events.BroadcastSkillUsedAsync(room, connId, skill!, outcome!);
+    }
+
+    /// <summary>略過額外一步（周伯通第二翻、東方不敗再走一步），這手到此結束。</summary>
+    public async Task SkipSkillStep()
+    {
+        var connId = Context.ConnectionId;
+        var room = _roomService.GetRoomByConnectionId(connId);
+        if (room == null) { await SendError("ROOM_NOT_FOUND", "找不到您的對局"); return; }
+        if (_rules.For(room.Variant) is not SkillDarkLogicService logic) { await SendError("INVALID_SKILL", "這個棋種沒有絕技"); return; }
+
+        var (error, winner, removed) = logic.SkipStep(room, connId);
+        if (error != null) { await SendError("INVALID_SKILL", error); return; }
+        await _events.BroadcastStepSkippedAsync(room, winner, removed);
+        await _aiService.TriggerAiMoveAsync(room);
+    }
+
+    /// <summary>自己的絕技面板：能不能用、要選幾個目標、可選的格子，以及已偷看到的暗子（重新整理後補發）。</summary>
+    public SkillViewDto? GetSkillView()
+    {
+        var room = _roomService.GetRoomByConnectionId(Context.ConnectionId);
+        return room == null ? null : SkillEngine.View(room, Context.ConnectionId);
     }
 
     // ──────────────────────── 罐頭訊息 ─────────────────────

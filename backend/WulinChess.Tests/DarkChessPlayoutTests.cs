@@ -62,7 +62,7 @@ public class DarkChessPlayoutTests
                     if (pick < flips.Count)
                     {
                         var result = logic.ExecuteFlip(room, flips[pick].R, flips[pick].C);
-                        trace.Append(result);
+                        trace.Append(Describe(result));
                         winner = result.WinnerId;
                     }
                     else
@@ -92,6 +92,11 @@ public class DarkChessPlayoutTests
         $"MoveResultDto {{ FromRow = {m.FromRow}, FromCol = {m.FromCol}, ToRow = {m.ToRow}, ToCol = {m.ToCol}, " +
         $"IsCapture = {m.IsCapture}, CapturedPieceType = {m.CapturedPieceType}, NextTurnConnectionId = {m.NextTurnConnectionId}, " +
         $"WinnerId = {m.WinnerId}, PerpetualChaseWarning = {m.PerpetualChaseWarning}, IdleMoveWarning = {m.IdleMoveWarning} }}";
+
+    /// <summary>同上，翻牌結果（格式沿用最初 record 的 ToString；後來新增的絕技欄位不列入）。</summary>
+    private static string Describe(FlipResultDto f) =>
+        $"FlipResultDto {{ Row = {f.Row}, Col = {f.Col}, PieceType = {f.PieceType}, PieceColor = {f.PieceColor}, " +
+        $"NextTurnConnectionId = {f.NextTurnConnectionId}, WinnerId = {f.WinnerId}, IdleMoveWarning = {f.IdleMoveWarning} }}";
 
     /// <summary>以指定亂數發 32 顆暗子（不用 DarkBoardFactory：它沒有固定種子）。</summary>
     private static void Deal(GameRoom room, Random rng)

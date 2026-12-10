@@ -45,7 +45,13 @@ public class GameLogicService : IGameLogicService
         return (true, null);
     }
 
-    public FlipResultDto ExecuteFlip(GameRoom room, int row, int col)
+    public FlipResultDto ExecuteFlip(GameRoom room, int row, int col) => ExecuteFlip(room, row, col, keepTurn: false);
+
+    /// <summary>
+    /// 同上；<paramref name="keepTurn"/> 為 true 時翻完不換手（絕技暗棋周伯通「連翻兩枚」的第一枚）。
+    /// 標準暗棋一律傳 false，行為不變。
+    /// </summary>
+    public FlipResultDto ExecuteFlip(GameRoom room, int row, int col, bool keepTurn)
     {
         var piece = room.Board[row, col]!;
         piece.IsFaceDown = false;
@@ -67,14 +73,7 @@ public class GameLogicService : IGameLogicService
         var winner = CheckWinner(room);
         if (winner == null)
         {
-            SwitchTurn(room);
-            // 困斃判定：換手後若新當前玩家無合法動作，對手勝
-            if (!HasAnyLegalMove(room, room.CurrentTurnConnectionId!))
-                winner = room.GetOpponent(room.CurrentTurnConnectionId!)?.ConnectionId;
-            // 死局和棋判定
-            if (winner == null && CheckAutoDraw(room))
-                winner = "draw";
-            if (winner != null) room.WinnerId = winner;
+            if (!keepTurn) winner = PassTurn(room);
         }
         else
         {
@@ -130,7 +129,25 @@ public class GameLogicService : IGameLogicService
 
     public MoveResultDto ExecuteMove(
         GameRoom room,
-        int fromRow, int fromCol, int toRow, int toCol)
+        int fromRow, int fromCol, int toRow, int toCol) =>
+        ExecuteMove(room, fromRow, fromCol, toRow, toCol, null);
+
+    /// <summary>
+    /// 同上；<paramref name="afterBoardChange"/> 在棋子移動完、尚未判定勝負前呼叫，
+    /// 讓絕技暗棋能在此時改動盤面（例如鰲拜的自爆）。標準暗棋傳 null，行為不變。
+    /// </summary>
+    public MoveResultDto ExecuteMove(
+        GameRoom room,
+        int fromRow, int fromCol, int toRow, int toCol,
+        Action<GameRoom>? afterBoardChange) =>
+        ExecuteMove(room, fromRow, fromCol, toRow, toCol, afterBoardChange, keepTurn: false);
+
+    /// <summary>同上；<paramref name="keepTurn"/> 為 true 時走完不換手（絕技暗棋東方不敗吃子後的再走一步）。</summary>
+    public MoveResultDto ExecuteMove(
+        GameRoom room,
+        int fromRow, int fromCol, int toRow, int toCol,
+        Action<GameRoom>? afterBoardChange,
+        bool keepTurn)
     {
         var from = room.Board[fromRow, fromCol]!;
         var to   = room.Board[toRow, toCol];
@@ -140,6 +157,7 @@ public class GameLogicService : IGameLogicService
 
         room.Board[toRow, toCol]   = from;
         room.Board[fromRow, fromCol] = null;
+        afterBoardChange?.Invoke(room);
 
         // ① 長追歷史（保留最後 10 步）
         var record = new MoveRecord(room.CurrentTurnConnectionId!, fromRow, fromCol, toRow, toCol);
@@ -160,14 +178,7 @@ public class GameLogicService : IGameLogicService
         var winner = CheckWinner(room);
         if (winner == null)
         {
-            SwitchTurn(room);
-            // 困斃判定：換手後若新當前玩家無合法動作，對手勝
-            if (!HasAnyLegalMove(room, room.CurrentTurnConnectionId!))
-                winner = room.GetOpponent(room.CurrentTurnConnectionId!)?.ConnectionId;
-            // 死局和棋判定
-            if (winner == null && CheckAutoDraw(room))
-                winner = "draw";
-            if (winner != null) room.WinnerId = winner;
+            if (!keepTurn) winner = PassTurn(room);
         }
         else
         {
@@ -177,6 +188,30 @@ public class GameLogicService : IGameLogicService
 
         return new MoveResultDto(fromRow, fromCol, toRow, toCol, isCapture, capturedType, room.CurrentTurnConnectionId!, winner, chaseWarning, idleWarning);
     }
+
+    /// <summary>
+    /// 換手並做換手後的判定：新當前玩家無合法動作（困斃）對手勝、死局和棋。回傳勝負（null＝繼續，"draw"＝和局），並寫入 <see cref="GameRoom.WinnerId"/>。
+    /// </summary>
+    public string? PassTurn(GameRoom room)
+    {
+        string? winner = null;
+        SwitchTurn(room);
+        // 困斃判定：換手後若新當前玩家無合法動作，對手勝
+        if (!HasAnyLegalMove(room, room.CurrentTurnConnectionId!))
+            winner = room.GetOpponent(room.CurrentTurnConnectionId!)?.ConnectionId;
+        // 死局和棋判定
+        if (winner == null && CheckAutoDraw(room))
+            winner = "draw";
+        if (winner != null) room.WinnerId = winner;
+        room.LastActivityAt = DateTime.UtcNow;
+        return winner;
+    }
+
+    /// <summary>吃子等級（數字越大越高）。絕技暗棋的「大一級」等規則用。</summary>
+    public static int RankOf(PieceType type) => Rank[type];
+
+    /// <summary>單純依等級判斷 attacker 能否吃 defender（含卒吃將、將不吃卒；砲另計）。</summary>
+    public static bool CanCaptureByRank(PieceType attacker, PieceType defender) => CanCapture(attacker, defender);
 
     public string? CheckWinner(GameRoom room)
     {

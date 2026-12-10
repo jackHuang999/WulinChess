@@ -1,9 +1,9 @@
 import { Injectable } from '@angular/core';
 
 export type SoundName =
-  'capture' | 'flip' | 'move' | 'ultimate' | 'victory' | 'defeat' | 'champion' | 'check' | 'tick';
+  'capture' | 'flip' | 'move' | 'ultimate' | 'victory' | 'defeat' | 'champion' | 'check' | 'tick' | 'skill' | 'countered';
 
-/** 音效檔（assets/wuxia/sfx/，由 tools/sfx-art/generate.py 產生）。 */
+/** 音效檔（assets/wuxia/sfx/，由 tools/sfx-art/generate.py 產生；絕技的兩個由 generate_skill.py 產生）。 */
 const FILES: Record<SoundName, string> = {
   capture: '02-flip',   // 吃子與翻棋共用同一個聲音
   flip: '02-flip',
@@ -14,6 +14,8 @@ const FILES: Record<SoundName, string> = {
   champion: '07-champion-cheer',
   check: '08-check-warning',
   tick: '09-tick',          // 抽籤動畫（先攻後攻、爭霸賽抽對手）的切換聲
+  skill: '10-skill',                  // 發動絕技
+  countered: '11-skill-countered',    // 絕技被識破
 };
 
 const MUTED_KEY = 'wulinchess_muted';

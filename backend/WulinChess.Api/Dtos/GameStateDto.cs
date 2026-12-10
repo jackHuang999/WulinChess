@@ -13,5 +13,6 @@ public record GameStateDto(
     List<BoardMoveDto>? LegalMoves = null,
     BoardMoveDto? LastMove = null,
     List<string>? MoveList = null,
-    int? TurnLimitSeconds = null                 // 每步限時秒數；null＝不限時（AI 對 AI）
+    int? TurnLimitSeconds = null,                // 每步限時秒數；null＝不限時（AI 對 AI）
+    SkillPublicDto? Skill = null                 // 絕技暗棋：各座位的絕技與生效中的效果
 );

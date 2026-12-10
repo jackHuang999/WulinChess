@@ -13,7 +13,12 @@ public class TurnClockService : BackgroundService
 {
     /// <summary>每步限時：暗棋步法簡單 30 秒，象棋要算將軍與長捉 60 秒。</summary>
     public static TimeSpan LimitFor(GameVariant variant) =>
-        variant == GameVariant.Xiangqi ? TimeSpan.FromSeconds(60) : TimeSpan.FromSeconds(30);
+        variant switch
+        {
+            GameVariant.Xiangqi => TimeSpan.FromSeconds(60),
+            GameVariant.DarkSkill => TimeSpan.FromSeconds(45),   // 絕技要想，比標準暗棋多 15 秒
+            _ => TimeSpan.FromSeconds(30),
+        };
 
     /// <summary>伺服器判超時前的緩衝（前端倒數歸零後多等一下）。</summary>
     public static readonly TimeSpan Grace = TimeSpan.FromSeconds(3);

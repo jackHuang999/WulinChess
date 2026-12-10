@@ -5,6 +5,16 @@
   [class.black]="cell.pieceColor === 'Black'"
   [class.selected]="isSelected"
   [class.highlighted]="isHighlighted"
-  [class.is-dragging]="isDragging">
+  [class.is-dragging]="isDragging"
+  [class.skill-candidate]="skillCandidate"
+  [class.skill-picked]="skillPicked"
+  [attr.data-fx]="effect?.kind">
   <span class="piece-label">{{ label }}</span>
+  <!-- 絕技效果：目標棋子外圈＋剩餘手數 -->
+  <span class="fx-ring" *ngIf="effect"></span>
+  <span class="fx-badge" *ngIf="effect" [attr.title]="effectTitle">{{ effectLabel }}<b>{{ effect.remaining }}</b></span>
+  <!-- 小龍女偷看到的暗子：只有自己看得到 -->
+  <span class="peek-badge" *ngIf="peek && cell.isFaceDown"
+        [class.red]="peek.pieceColor === 'Red'" [class.black]="peek.pieceColor === 'Black'"
+        title="你偷看到的暗子">{{ peekLabel }}</span>
 </div>

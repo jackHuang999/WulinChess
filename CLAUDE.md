@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## 專案狀態
 
-暗棋玩法已完成；全盤象棋（明棋）開發中（計畫見 `docs/全盤象棋開發計畫.md`，M0～M7 完成）。技術堆疊如下：
+暗棋玩法已完成；全盤象棋（明棋）開發中（計畫見 `docs/全盤象棋開發計畫.md`，M0～M7 完成）；絕技暗棋已完成（見 `docs/絕技暗棋開發計畫.md`，M0～M6）。UI 上三種棋為「標準暗棋／絕技暗棋／標準象棋」。技術堆疊如下：
 
 - **前端**：Angular 21（TypeScript，NgModule + zone.js），搭配 `@microsoft/signalr` 客戶端
 - **後端**：ASP.NET Core 10（C#），SignalR Hub，記憶體狀態（無資料庫）
@@ -49,7 +49,16 @@ installer\build-installer.bat      # 產出 installer/output/WulinChess-Setup-v<
 
 **啟動**：服務註冊與路由在 `WulinHost.Build`（桌機的 `Program.cs` 只是啟動外殼；Android 版外殼在 `backend/WulinChess.Android`，以連結方式編譯 Api 的原始碼，計畫見 `docs/Android版開發計畫.md`；前端以 `core/venue-tab.ts` 的 `isApp()` 判斷是否在 App 內，App 內不另開分頁）。內容檔一律經 `ContentPaths` 取得，不要直接用 `AppContext.BaseDirectory`；平台差異以介面（如 `ILanAddressProvider`）或 `Build` 的參數傳入，不寫 `#if ANDROID`。
 
-**棋種抽象**：`GameRoom.Variant`（`Dark`｜`Xiangqi`）決定盤面尺寸、規則與 AI。規則實作 `IGameLogicService`（暗棋＝`GameLogicService`，起始盤面由 `DarkBoardFactory` 產生），以 `IGameRulesProvider.For(variant)` 取用；AI 實作 `IVariantAi`（暗棋＝`DarkChessAi`／`HardAiSearch`），`AiPlayerService` 只負責落子時機與廣播。新增棋種時各註冊一份即可。象棋規則在 `Services/Xiangqi/`：`XiangqiPosition`（局面、FEN、Zobrist）、`XiangqiMoveGen`（著法與將軍判定，規則與日後的 AI 共用）、`XiangqiLogicService`（勝負與和局，原因記在 `GameRoom.EndReason`）；`RepetitionJudge`（長將、長捉簡化棋例與 60 回合自然限著，規則見計畫書 2.6、2.7）、`XiangqiNotation`（中文記譜，存 `GameRoom.MoveList`）；AI 為 `XiangqiAi`／`XiangqiSearch`（迭代加深 Alpha-Beta）／`XiangqiEvaluator`（掌門人、一代宗師另啟用 `TranspositionTable` 等進階剪枝；開局庫 `XiangqiOpeningBook` 讀 `Content/xiangqi-openings.json`，以中文記譜撰寫，寫錯會在啟動時報錯），`GameRoom.PositionHistory`（局面雜湊、著法性質、是否吃子）供裁定與 AI 避免重複局面。暗棋的 50 步和局只套用於暗棋。`IGameLogicService.StartGame` 在每次開局時呼叫（象棋：先手方執紅）。`Tests` 的 `DarkChessPlayoutTests` 以固定種子重播 300 局比對指紋，刻意修改暗棋規則時才更新期望值。
+**棋種抽象**：`GameRoom.Variant`（`Dark`｜`DarkSkill`｜`Xiangqi`）決定盤面尺寸、規則與 AI。規則實作 `IGameLogicService`（暗棋＝`GameLogicService`，起始盤面由 `DarkBoardFactory` 產生），以 `IGameRulesProvider.For(variant)` 取用；AI 實作 `IVariantAi`（暗棋＝`DarkChessAi`／`HardAiSearch`），`AiPlayerService` 只負責落子時機與廣播。新增棋種時各註冊一份即可。象棋規則在 `Services/Xiangqi/`：`XiangqiPosition`（局面、FEN、Zobrist）、`XiangqiMoveGen`（著法與將軍判定，規則與日後的 AI 共用）、`XiangqiLogicService`（勝負與和局，原因記在 `GameRoom.EndReason`）；`RepetitionJudge`（長將、長捉簡化棋例與 60 回合自然限著，規則見計畫書 2.6、2.7）、`XiangqiNotation`（中文記譜，存 `GameRoom.MoveList`）；AI 為 `XiangqiAi`／`XiangqiSearch`（迭代加深 Alpha-Beta）／`XiangqiEvaluator`（掌門人、一代宗師另啟用 `TranspositionTable` 等進階剪枝；開局庫 `XiangqiOpeningBook` 讀 `Content/xiangqi-openings.json`，以中文記譜撰寫，寫錯會在啟動時報錯），`GameRoom.PositionHistory`（局面雜湊、著法性質、是否吃子）供裁定與 AI 避免重複局面。暗棋的 50 步和局只套用於暗棋。`IGameLogicService.StartGame` 在每次開局時呼叫（象棋：先手方執紅）。`Tests` 的 `DarkChessPlayoutTests` 以固定種子重播 300 局比對指紋，刻意修改暗棋規則時才更新期望值。
+
+**絕技暗棋**（`DarkSkill`）：標準暗棋加上每位人物一招、每局一次的絕技。只有真人能發動，AI 沒有絕技但要遵守效果。
+- 規則層 `SkillDarkLogicService` 包住 `GameLogicService`（標準暗棋行為不變）；招式在 `Services/Skills/`，一招一個 `ISkill`（`SkillCatalog` 以人物 id 對應），發動、可否發動與每手結算在 `SkillEngine`，加強走法在 `SkillMoves`。本局狀態集中在 `GameRoom.Skill`（`SkillState`：各座位進度、持續效果、「這一手」加強、額外一步），每次開局重建。
+- 通用限制：雙方各自前 3 手、盤上不足 5 枚時不能用；不能指定將／帥，絕技也吃不了將／帥；發動不佔手。
+- **識破**：發動當下依 `SkillState.SuccessRate` 擲骰，失敗＝沒有任何效果但算用掉。一般對戰成功率 75%（`GameRoom.SkillSuccessRate` 預設值），爭霸賽三輪 75%／50%／20%（`TournamentRoom.RoundSkillSuccess`）。直接建立的 `SkillState`（測試）必定成功。
+- AI：`SkillDarkAi` 沿用 `DarkChessAi`；`HardAiSearch` 讀取持續效果一併搜尋（沒有效果時行為與標準暗棋相同）。
+- Hub：`UseSkill(targets)`、`GetSkillView()`、`SkipSkillStep()`；推送 `SkillUsed`、`SkillEffects`、`SkillPeek`（只給發動者，偷看結果不得進群組廣播）、`SkillStepSkipped`。
+- 前端：`SkillService`（選目標與面板狀態）、對局頁的絕技列／橫幅／流星（時間常數在 `core/skill-timing.ts`）、選角確認視窗 `<app-character-confirm>`。台詞在 `wuxia.json` 各人物的 `skill` 與共用的 `skillCounter`；音效 `10-skill`、`11-skill-countered` 由 `tools/sfx-art/generate_skill.py` 產生。
+- 爭霸賽只開放「自己下」，絕技每盤重置。
 
 **`GameRoom` 資料模型**（記憶體儲存，無資料庫）：
 - `Variant` — 棋種
@@ -62,7 +71,7 @@ installer\build-installer.bat      # 產出 installer/output/WulinChess-Setup-v<
 **對局流程**：選場地 → 設定玩家A（真人/AI＋人物＋AI 強度）→ 設定玩家B。第一個真人座位是建立者本人；兩個座位都是真人時，B 由線上加入者自選人物；兩個都是 AI 時建立者觀戰。先手隨機。有 AI 參與的對局不開放協議和局，改為連續 50 步無吃子/翻牌自動和局。連續 30 步無吃子/翻牌後（`GameEventService.AiPreferFlipIdle`），只要還有暗子，AI 只在翻子與吃子之間選擇。
 
 **Hub 方法**（客戶端 → 伺服器）：
-- `CreateMatch(venueId, seatA, seatB, variant)` — 在空場地建立對局（座位：`{ type: Human|Ai, characterId, difficulty }`；`variant`：`Dark`｜`Xiangqi`）
+- `CreateMatch(venueId, seatA, seatB, variant)` — 在空場地建立對局（座位：`{ type: Human|Ai, characterId, difficulty }`；`variant`：`Dark`｜`DarkSkill`｜`Xiangqi`；絕技暗棋至少一個真人座位）
 - `JoinVenue(venueId, characterId)` — 以自選人物加入場地中等待線上玩家的空位並開戰
 - `WatchMatch(venueId)` — 以觀戰者身份進入進行中的對局（回傳 `GameStart`，前端進入觀戰模式）
 - `SendQuickChat(index)` — 對戰中的真人玩家送出罐頭訊息（`wuxia.json` 的 `quickChats`，所有人物共用；只送索引，每人每 3 秒一則），以 `Dialogue`（event `QuickChat`）廣播成台詞泡泡
@@ -92,7 +101,7 @@ installer\build-installer.bat      # 產出 installer/output/WulinChess-Setup-v<
 6. 尚未翻開的暗子 一律不能直接吃或移動
 **棋盤初始化**：建立 32 顆棋子陣列，以 Fisher-Yates 演算法洗牌，分配至 4×8 矩陣。
 
-**每步限時**（`TurnClockService`）：暗棋 30 秒、象棋 60 秒（`LimitFor`），只計真人的回合；AI 的回合與 AI 對 AI 不限時，一般場地與爭霸賽都適用。
+**每步限時**（`TurnClockService`）：暗棋 30 秒、絕技暗棋 45 秒、象棋 60 秒（`LimitFor`），只計真人的回合；AI 的回合與 AI 對 AI 不限時，一般場地與爭霸賽都適用。
 - 從最近一步起算（開局等 `FirstMoveNotBefore`，即先攻／後攻動畫播完），超過限時再加 3 秒緩衝（`Grace`）判該真人負，`reason` 為 `Timeout`；斷線中的真人改由斷線保留機制處理。
 - `GameStateDto.turnLimitSeconds`（`null`＝不限時）交給前端倒數：人物卡顯示秒數，最後 10 秒轉紅，輪到自己時最後 5 秒有提示音。前端只負責顯示，判定以伺服器為準。
 

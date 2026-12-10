@@ -27,19 +27,22 @@ import { GameVariant, VARIANT_LABEL } from '../../models/enums';
         <h2>① 棋種</h2>
         <div class="diff-row">
           <button type="button" *ngFor="let v of variants" class="diff variant"
-                  [class.on]="variant === v.id" (click)="variant = v.id">{{ v.label }}</button>
+                  [class.on]="variant === v.id" (click)="setVariant(v.id)">{{ v.label }}</button>
         </div>
+        <p class="hint" *ngIf="variant === 'DarkSkill'">絕技暗棋：你選的人物帶著個人絕技出賽，每盤可用一次；對手沒有絕技，但可能識破你的絕技：三戰的成功率依序為 75%、50%、20%。</p>
         <p class="hint" *ngIf="variant === 'Xiangqi'">全盤象棋：和局重賽一次（換色），仍和比終局子力；真人下場超過 10 分鐘沒下棋即淘汰。</p>
 
+        <ng-container *ngIf="variant">
         <h2>② 參賽方式</h2>
         <div class="mode-row">
-          <button type="button" class="mode" [class.on]="mode === 'Human'" (click)="mode = 'Human'">
+          <button type="button" class="mode" [class.on]="mode === 'Human'" (click)="setMode('Human')">
             <strong>親自下場</strong>
             <span>自己連下三場，對手皆為 AI</span>
           </button>
-          <button type="button" class="mode" [class.on]="mode === 'Ai'" (click)="mode = 'Ai'">
+          <button type="button" class="mode" [class.on]="mode === 'Ai'" (click)="setMode('Ai')"
+                  [disabled]="variant === 'DarkSkill'">
             <strong>AI 代打</strong>
-            <span>選好人物與強度，你在場邊觀戰</span>
+            <span>{{ variant === 'DarkSkill' ? 'AI 不會使用絕技，絕技暗棋只能親自下場' : '選好人物與強度，你在場邊觀戰' }}</span>
           </button>
         </div>
 
@@ -47,10 +50,13 @@ import { GameVariant, VARIANT_LABEL } from '../../models/enums';
           <h2>AI 強度</h2>
           <div class="diff-row">
             <button type="button" *ngFor="let d of difficulties" class="diff"
-                    [class.on]="difficulty === d.id" (click)="difficulty = d.id">{{ d.label }}</button>
+                    [class.on]="difficulty === d.id" (click)="setDifficulty(d.id)">{{ d.label }}</button>
           </div>
         </ng-container>
 
+        </ng-container>
+
+        <ng-container *ngIf="showCharacters">
         <h2>③ 選擇你的人物</h2>
         <div class="grid">
           <button type="button" class="char" *ngFor="let c of content.characters"
@@ -61,14 +67,19 @@ import { GameVariant, VARIANT_LABEL } from '../../models/enums';
           </button>
         </div>
         <p class="hint">其餘七位對手會從剩下的人物中隨機抽出；對手強度依輪次遞增（入門弟子 → 大師兄 → 一代宗師）。</p>
+        </ng-container>
 
         <div class="actions">
           <button type="button" class="btn" (click)="back()">{{ ownTab ? '關閉分頁' : '返回大廳' }}</button>
-          <button type="button" class="btn primary" #startBtn [disabled]="!characterId || submitting" (click)="start()">
+          <button type="button" class="btn primary" #startBtn *ngIf="characterId" [disabled]="submitting" (click)="start()">
             {{ submitting ? '建立中…' : '開始賽事' }}
           </button>
         </div>
       </section>
+
+      <app-character-confirm [character]="confirmPick"
+                             (confirmed)="confirmCharacter()" (cancelled)="confirmPick = null">
+      </app-character-confirm>
     </div>
   `,
   styles: [`
@@ -86,6 +97,7 @@ import { GameVariant, VARIANT_LABEL } from '../../models/enums';
             background: #2a1505; border: 2px solid #5c3a10; color: inherit; cursor: pointer; font: inherit; }
     .mode span { font-size: .8rem; opacity: .7; }
     .mode.on { border-color: #d4a017; background: #3d2208; }
+    .mode:disabled { opacity: .45; cursor: not-allowed; }
     .diff-row { display: flex; flex-wrap: wrap; gap: .5rem; }
     .diff { padding: .45rem .9rem; border-radius: 999px; border: 2px solid #5c3a10; background: #2a1505;
             color: inherit; cursor: pointer; font: inherit; }
@@ -112,10 +124,10 @@ export class TournamentSetupComponent implements OnInit, OnDestroy {
   readonly ownTab = isTournamentTab();
   readonly difficulties = DIFFICULTIES.map(id => ({ id, label: DIFFICULTY_LABEL[id] }));
   content: WuxiaContent | null = null;
-  mode: 'Human' | 'Ai' = 'Human';
-  variant: GameVariant = 'Dark';
-  readonly variants = (['Dark', 'Xiangqi'] as GameVariant[]).map(id => ({ id, label: VARIANT_LABEL[id] }));
-  difficulty: Difficulty = 'Advanced';
+  mode: 'Human' | 'Ai' | null = null;
+  variant: GameVariant | null = null;
+  readonly variants = (['Dark', 'DarkSkill', 'Xiangqi'] as GameVariant[]).map(id => ({ id, label: VARIANT_LABEL[id] }));
+  difficulty: Difficulty | null = null;
   characterId = '';
   errorMsg = '';
   submitting = false;
@@ -124,8 +136,33 @@ export class TournamentSetupComponent implements OnInit, OnDestroy {
 
   constructor(private signalr: SignalrService, private contentService: ContentService, private router: Router) {}
 
-  /** 選定人物後自動捲到底，並把焦點移到「開始賽事」，直接按 Enter／空白鍵即可開賽。 */
+  /** 絕技暗棋選角前先看絕技說明；null＝確認視窗沒開。 */
+  confirmPick: CharacterInfo | null = null;
+
+  setVariant(v: GameVariant): void {
+    if (this.variant === v) return;
+    this.variant = v;
+    if (v === 'DarkSkill' && this.mode === 'Ai') {
+      this.mode = null;
+      this.difficulty = null;
+    }
+    this.characterId = '';   // 換棋種重新選角，絕技暗棋才會跳出絕技說明
+  }
+
   pickCharacter(id: string): void {
+    const c = this.variant === 'DarkSkill' ? this.character(id) : null;
+    if (c) this.confirmPick = c;
+    else this.selectCharacter(id);
+  }
+
+  confirmCharacter(): void {
+    const c = this.confirmPick;
+    this.confirmPick = null;
+    if (c) this.selectCharacter(c.id);
+  }
+
+  /** 選定人物後自動捲到底，並把焦點移到「開始賽事」，直接按 Enter／空白鍵即可開賽。 */
+  private selectCharacter(id: string): void {
     this.characterId = id;
     setTimeout(() => {
       const btn = this.startBtn?.nativeElement;
@@ -135,10 +172,28 @@ export class TournamentSetupComponent implements OnInit, OnDestroy {
     });
   }
 
+  setMode(m: 'Human' | 'Ai'): void {
+    if (this.mode === m) return;
+    this.mode = m;
+    this.difficulty = null;
+    this.characterId = '';
+  }
+
+  setDifficulty(d: Difficulty): void {
+    if (this.difficulty === d) return;
+    this.difficulty = d;
+    this.characterId = '';
+  }
+
+  /** 參賽方式選好（AI 代打還要選好強度）後才選人物。 */
+  get showCharacters(): boolean {
+    return !!this.variant && (this.mode === 'Human' || (this.mode === 'Ai' && !!this.difficulty));
+  }
+
   ngOnInit(): void {
     document.title = '武林盟主爭霸賽｜棋盤論劍闖江湖';
     this.subs.add(this.contentService.content$.subscribe({
-      next: c => { this.content = c; this.characterId ||= c.characters[0]?.id ?? ''; },
+      next: c => this.content = c,
       error: () => this.errorMsg = '無法載入人物資料',
     }));
     this.subs.add(this.signalr.onError$.subscribe(({ message }) => { this.errorMsg = message; this.submitting = false; }));
@@ -154,7 +209,7 @@ export class TournamentSetupComponent implements OnInit, OnDestroy {
   }
 
   async start(): Promise<void> {
-    if (!this.characterId || this.submitting) return;
+    if (!this.characterId || !this.mode || !this.variant || this.submitting) return;
     this.errorMsg = '';
     this.submitting = true;
     try {

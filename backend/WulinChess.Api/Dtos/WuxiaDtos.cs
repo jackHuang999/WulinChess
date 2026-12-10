@@ -2,7 +2,10 @@ using WulinChess.Api.Models;
 
 namespace WulinChess.Api.Dtos;
 
-public record CharacterDto(string Id, string Name, string Title, string Sect, string Color, string? Avatar);
+/// <summary>人物的個人絕技（絕技暗棋）；尚未開放的人物為 null。</summary>
+public record CharacterSkillDto(string Id, string Name, string Description);
+
+public record CharacterDto(string Id, string Name, string Title, string Sect, string Color, string? Avatar, CharacterSkillDto? Skill = null);
 
 /// <summary>提供給前端的內容（不含台詞，台詞由伺服器挑選後廣播）。</summary>
 public record PublicContentDto(List<CharacterDto> Characters, List<WuxiaVenue> Venues, List<string> QuickChats);

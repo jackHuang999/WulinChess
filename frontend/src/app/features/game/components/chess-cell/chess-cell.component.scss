@@ -145,3 +145,90 @@ $piece-bg: radial-gradient(circle at 40% 32%, #fffef0, #f3dfa6 50%, #dcb456 85%,
       0 0 14px rgba(79, 200, 79, 0.75) !important;
   }
 }
+
+// ── 絕技 ───────────────────────────────────────────────
+// 可選的目標：亮青色脈動圈（棋盤是金黃木色，金色看不出來）；已選：洋紅實心粗圈＋勾號，與青色明顯不同
+.cell.skill-candidate {
+  animation: skill-pulse 1s ease-in-out infinite;
+  border-color: #19e6ff !important;
+}
+.cell.skill-picked {
+  animation: none;
+  border-color: #fff !important;
+  box-shadow: var(--piece-body), 0 0 0 5px #ff2bd6, 0 0 22px 5px rgba(255, 43, 214, 0.95) !important;
+  &::after {
+    content: '✓';
+    position: absolute;
+    top: -8px;
+    right: -8px;
+    width: 1.6em;
+    height: 1.6em;
+    border-radius: 50%;
+    background: #ff2bd6;
+    color: #fff;
+    font-size: max(12px, calc(var(--cell-size, 78px) * 0.24));
+    font-weight: 900;
+    line-height: 1.6em;
+    text-align: center;
+    pointer-events: none;
+  }
+}
+@keyframes skill-pulse {
+  0%, 100% { box-shadow: var(--piece-body), 0 0 0 2px rgba(25, 230, 255, 0.7), 0 0 8px rgba(25, 230, 255, 0.5); }
+  50%      { box-shadow: var(--piece-body), 0 0 0 4px #19e6ff, 0 0 20px 3px rgba(25, 230, 255, 0.95); }
+}
+
+// 效果外圈：防守（護盾）、控制（符印）各用一種顏色，持續期間保留
+.fx-ring {
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+  border: 3px solid var(--fx-color, #5ec8ff);
+  box-shadow: 0 0 8px var(--fx-color, #5ec8ff), inset 0 0 6px var(--fx-color, #5ec8ff);
+  pointer-events: none;
+  animation: fx-breathe 2s ease-in-out infinite;
+}
+.cell[data-fx='Protect']   { --fx-color: #5ec8ff; }
+.cell[data-fx='Detonate']  { --fx-color: #ff7a45; }
+.cell[data-fx='NoCapture'], .cell[data-fx='Truce'] { --fx-color: #c58bff; }
+.cell[data-fx='Freeze']    { --fx-color: #9fb4ff; }
+.cell[data-fx='Poison']    { --fx-color: #7be36a; }
+.cell[data-fx='Rise'], .cell[data-fx='Slant'], .cell[data-fx='Gap'], .cell[data-fx='Flying'], .cell[data-fx='Leap'] { --fx-color: #ff6fae; }
+.cell[data-fx='NoCapture'] .fx-ring, .cell[data-fx='Truce'] .fx-ring, .cell[data-fx='Freeze'] .fx-ring { border-style: dashed; }
+@keyframes fx-breathe { 50% { opacity: 0.55; } }
+
+.fx-badge {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  min-width: 1.5em;
+  padding: 0 0.3em;
+  border-radius: 999px;
+  background: var(--fx-color, #5ec8ff);
+  color: #141414;
+  font-size: max(11px, calc(var(--cell-size, 78px) * 0.2));
+  font-weight: 900;
+  line-height: 1.4;
+  text-align: center;
+  white-space: nowrap;
+  pointer-events: none;
+  b { margin-left: 0.15em; }
+}
+
+// 偷看到的暗子：棋子上方的小標籤
+.peek-badge {
+  position: absolute;
+  left: 50%;
+  top: -8px;
+  transform: translateX(-50%);
+  padding: 0 0.4em;
+  border-radius: 6px;
+  background: rgba(20, 20, 20, 0.88);
+  border: 1px solid #ffd54a;
+  font-size: max(11px, calc(var(--cell-size, 78px) * 0.22));
+  font-weight: 900;
+  line-height: 1.35;
+  pointer-events: none;
+  &.red   { color: #ff7b7b; }
+  &.black { color: #e8e8e8; }
+}

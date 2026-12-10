@@ -46,7 +46,8 @@ public static class GameStateMapper
             legalMoves,
             last == null ? null : new BoardMoveDto(last.FromRow, last.FromCol, last.ToRow, last.ToCol),
             room.Variant == GameVariant.Xiangqi ? room.MoveList.ToList() : null,
-            Services.TurnClockService.LimitSeconds(room)
+            Services.TurnClockService.LimitSeconds(room),
+            Services.Skills.SkillEngine.Describe(room)
         );
     }
 }

@@ -162,6 +162,13 @@
 .board-cell {
   app-chess-cell { display: block; }
 
+  // 可拖曳的己方棋子：手指一按下就由程式接手，瀏覽器不要拿去捲動頁面（否則手指稍微偏垂直就變成捲頁，
+  // 拖曳被取消，只剩長按觸發原生拖放才動得了）
+  &[draggable='true'] { touch-action: none; }
+
+  // 絕技效果與偷看標籤會凸出格子外：抬高這一格的層級，不被後面（右邊、下面）的格子蓋住
+  &.has-skill-mark { z-index: 10; }
+
   &.move-dest {
     z-index: 15;
     app-chess-cell { animation: piece-slide 0.4s ease-out; }
@@ -492,7 +499,7 @@
 .quick-chat {
   position: absolute;
   top: calc(100% + 6px);
-  right: 6px;
+  left: 6px;   // 罐頭訊息按鈕靠左，絕技卡片靠右
   z-index: 60;
 }
 
@@ -520,7 +527,7 @@
 // 罐頭訊息清單：從按鈕往上展開
 .qc-list {
   position: absolute;
-  right: 0;
+  left: 0;
   bottom: calc(100% + 8px);
   width: min(300px, calc(100vw - 24px));
   max-height: 60vh;
@@ -578,3 +585,163 @@
   background: rgba(0, 0, 0, 0.35);
   color: #f5deb3;
 }
+
+// ── 絕技（絕技暗棋） ───────────────────────────────────────
+.skill-bar {
+  // 與罐頭訊息按鈕同一列：浮在人物卡下方、靠右，不佔版面高度
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 6px;
+  max-width: calc(100% - 62px);   // 左側留給罐頭訊息按鈕；寬度依內容，不補滿
+  z-index: 40;   // 低於台詞泡泡（50）：人物說話時泡泡要浮在絕技列上面
+  height: 40px;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 6px 0 10px;
+  border-radius: 10px;
+  background: rgba(30, 14, 0, 0.88);
+  border: 1px solid var(--role-color, #d4a017);
+  color: #f5deb3;
+  &.targeting { box-shadow: 0 0 14px rgba(255, 213, 74, 0.7); }
+  .skill-name {
+    flex: 0 1 auto;
+    min-width: 0;
+    margin-right: 4px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: 900;
+    color: #ffe08a;
+    &.hint { font-size: 0.8rem; font-weight: bold; }
+  }
+}
+.skill-btn {
+  flex-shrink: 0;
+  padding: 0.35rem 0.7rem;
+  border: none;
+  border-radius: 8px;
+  background: #d4a017;
+  color: #1a0a00;
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 900;
+  white-space: nowrap;
+  cursor: pointer;
+  &:disabled { background: #5a4a2a; color: #9b8a66; cursor: not-allowed; }
+  &.cancel { background: #5a3e14; color: #f5deb3; }
+  &.ghost { background: transparent; color: #ffe08a; border: 1px solid rgba(255, 224, 138, 0.5); }
+}
+// 絕技詳情視窗
+// 可點開查看絕技的人物卡
+app-player-panel.has-skill { cursor: pointer; }
+
+.skill-detail-backdrop {
+  position: fixed; inset: 0; z-index: 1000;
+  display: flex; align-items: center; justify-content: center;
+  padding: 1rem;
+  background: rgba(10, 4, 0, 0.72);
+  backdrop-filter: blur(2px);
+}
+.skill-detail {
+  width: min(360px, 100%);
+  padding: 1.2rem;
+  border-radius: 14px;
+  background: #2d1a00;
+  border: 2px solid var(--role-color, #d4a017);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.8);
+  color: #f5deb3;
+  .sd-tag { font-size: 0.75rem; letter-spacing: 0.15em; opacity: 0.7; }
+  .sd-name { font-size: 1.4rem; font-weight: 900; color: #ffe08a; margin: 0.1rem 0 0.5rem; }
+  .sd-desc { margin: 0 0 0.6rem; line-height: 1.6; }
+  .sd-status { margin: 0 0 0.6rem; font-size: 0.9rem; opacity: 0.8; &.ready { color: #9be37a; opacity: 1; } }
+  .sd-rule { margin: 0 0 1rem; font-size: 0.8rem; opacity: 0.6; line-height: 1.5; }
+  .sd-close {
+    width: 100%; padding: 0.65rem; border: none; border-radius: 8px;
+    background: #d4a017; color: #1a0a00; font: inherit; font-weight: 900; cursor: pointer;
+  }
+}
+// 角色絕技橫幅：中型白字、人物代表色底、停留 4 秒（含招式說明）；不暗場、不閃光、不震動（有別於全畫面的吃將大絕招）
+.skill-banner {
+  position: fixed;
+  z-index: 120;
+  left: 0;
+  top: 24%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 22px 8px 12px;
+  border-radius: 0 999px 999px 0;
+  background: linear-gradient(90deg, var(--role-color, #d4a017), rgba(20, 10, 0, 0.82));
+  color: #fff;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5);
+  pointer-events: none;
+  animation: skill-banner-left 4s ease-out forwards;
+  .sb-char { font-size: 0.75rem; opacity: 0.85; }
+  .sb-name { font-size: 1.3rem; font-weight: 800; letter-spacing: 0.08em; }
+  .sb-text-line { margin-top: 2px; font-size: 0.85rem; opacity: 0.95; }
+  // 自己發動：從下方（自己這一側）；對手發動：從上方
+  &.mine { top: auto; bottom: 22%; }
+  // 絕技被識破：招式名劃掉、小字用紅色標示
+  &.countered .sb-name { text-decoration: line-through; opacity: 0.6; }
+  &.countered .sb-text-line { color: #ff8a80; font-weight: 800; }
+}
+// 手機直向：橫幅挪到人物卡與台詞泡泡以外的位置（對手的蓋在場地牌上、自己的放到絕技列下方）
+@media (max-width: 600px) {
+  .skill-banner { top: 68px; }
+  .skill-banner.mine { top: auto; bottom: 7%; }
+}
+@keyframes skill-banner-left {
+  0%   { transform: translateX(-110%); opacity: 0; }
+  5%   { transform: translateX(0); opacity: 1; }    // 約 0.2 秒滑入
+  95%  { transform: translateX(0); opacity: 1; }    // 停到第 3.8 秒
+  100% { transform: translateX(-20%); opacity: 0; } // 約 0.2 秒收掉
+}
+
+// 絕技流星：橫幅收掉時射向施放的棋子。只畫軌跡與落點光環，不暗場、不閃光、不震動
+.meteor {
+  position: fixed;
+  z-index: 121;
+  height: 9px;
+  border-radius: 5px;
+  transform-origin: 100% 50%;   // 以流星頭為軸，旋轉後朝向目標
+  background: linear-gradient(to left, #fff 0%, var(--mc, #ffd54a) 25%, transparent 100%);
+  box-shadow: 0 0 16px 2px var(--mc, #ffd54a);
+  pointer-events: none;
+  opacity: 0;
+  transform: translate(0, 0) rotate(var(--ang, 0deg));
+  animation: meteor-fly 0.55s ease-in var(--delay, 0s) forwards;
+}
+@keyframes meteor-fly {
+  0%   { opacity: 0; transform: translate(0, 0) rotate(var(--ang)); }
+  12%  { opacity: 1; }
+  88%  { opacity: 1; }
+  100% { opacity: 0; transform: translate(var(--dx), var(--dy)) rotate(var(--ang)); }
+}
+.meteor-hit {
+  position: fixed;
+  z-index: 121;
+  width: 20px;
+  height: 20px;
+  margin: -10px 0 0 -10px;
+  border-radius: 50%;
+  border: 4px solid var(--mc, #ffd54a);
+  box-shadow: 0 0 16px var(--mc, #ffd54a);
+  pointer-events: none;
+  opacity: 0;
+  animation: meteor-hit 0.5s ease-out calc(var(--delay, 0s) + 0.5s) forwards;
+}
+@keyframes meteor-hit {
+  0%   { opacity: 1; transform: scale(0.4); }
+  100% { opacity: 0; transform: scale(3.2); }
+}
+
+// 換位（張無忌、黃藥師）：流星打到後兩枚棋子彈跳一下，讓人看出是哪兩枚交換了
+.board-cell.swap-anim app-chess-cell { animation: skill-swap 0.65s cubic-bezier(0.3, 1.5, 0.5, 1); }
+@keyframes skill-swap {
+  0%   { transform: scale(0.6) rotate(-12deg); opacity: 0.4; }
+  60%  { transform: scale(1.18) rotate(4deg); opacity: 1; }
+  100% { transform: scale(1) rotate(0); }
+}
+

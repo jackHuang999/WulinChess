@@ -32,6 +32,8 @@ public record TournamentGameOutcome(string WinnerId, string? Reason);
 public class TournamentRoom
 {
     public static readonly string[] RoundDifficulty = { "Normal", "Advanced", "Master" };
+    /// <summary>絕技暗棋各輪的絕技成功率（其餘會被對手識破）。</summary>
+    public static readonly double[] RoundSkillSuccess = { 0.75, 0.5, 0.2 };
     public static readonly string[] RoundNames = { "八強賽", "四強賽", "決賽" };
 
     public string Id { get; init; } = string.Empty;

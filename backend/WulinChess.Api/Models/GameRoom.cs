@@ -14,6 +14,8 @@ public class GameRoom
     public GameVariant Variant { get; set; } = GameVariant.Dark;
     /// <summary>盤面；尺寸依 <see cref="Variant"/>（暗棋 4×8）。</summary>
     public Piece?[,] Board { get; set; } = new Piece[4, 8];
+    /// <summary>絕技暗棋的絕技狀態；其他棋種為 null。每次開局由 <c>SkillDarkLogicService.StartGame</c> 重建。</summary>
+    public SkillState? Skill { get; set; }
     public string? CurrentTurnConnectionId { get; set; }
     public GameStatus Status { get; set; } = GameStatus.Waiting;
     public DateTime LastActivityAt { get; set; } = DateTime.UtcNow;
@@ -57,6 +59,10 @@ public class GameRoom
 
     /// <summary>所屬的爭霸賽 ID；null 表示一般場地對局。賽事對局不佔用場地，RoomId 為獨立 ID。</summary>
     public string? TournamentId { get; set; }
+    /// <summary>最近一次絕技演出結束的時間。</summary>
+    public DateTime SkillShowUntil { get; set; }
+    /// <summary>絕技暗棋：發動絕技的成功率，其餘的機率會被對手識破、沒有任何效果。爭霸賽依輪次調低。</summary>
+    public double SkillSuccessRate { get; set; } = SkillState.NormalSuccessRate;
     /// <summary>賽事中這場是第幾次開打（1～3，和局會換邊重打）。</summary>
     public int TournamentAttempt { get; set; } = 1;
 

@@ -2,7 +2,8 @@ import { Injectable } from '@angular/core';
 import { HubConnection, HubConnectionBuilder, HubConnectionState } from '@microsoft/signalr';
 import { ReplaySubject, Subject } from 'rxjs';
 import {
-  FlipResultDto, GameOverDto, GameStateDto, MoveResultDto
+  CellRef, FlipResultDto, GameOverDto, GameStateDto, MoveResultDto,
+  PeekedPieceDto, SkillEffectDto, SkillStepSkippedDto, SkillUsedDto, SkillViewDto
 } from '../../models/game-state.model';
 import { DialogueDto, MatchSeat, VenueOverview, VenueStatus } from '../../models/content.model';
 import { Tournament } from '../../models/tournament.model';
@@ -44,6 +45,10 @@ export class SignalrService {
   private _tournamentUpdate$    = new Subject<Tournament>();
   private _tournamentDraw$      = new Subject<{ lottery: boolean }>();
   private _tournamentDecided$   = new Subject<{ text: string }>();
+  private _skillUsed$           = new Subject<SkillUsedDto>();
+  private _skillEffects$        = new Subject<SkillEffectDto[]>();
+  private _skillPeek$           = new Subject<PeekedPieceDto[]>();
+  private _skillStepSkipped$    = new Subject<SkillStepSkippedDto>();
 
   onWaitingForOpponent$ = this._waitingForOpponent$.asObservable();
   onGameStart$          = this._gameStart$.asObservable();
@@ -67,6 +72,10 @@ export class SignalrService {
   onTournamentUpdate$   = this._tournamentUpdate$.asObservable();
   onTournamentDrawAvailable$ = this._tournamentDraw$.asObservable();
   onTournamentDecided$  = this._tournamentDecided$.asObservable();
+  onSkillUsed$          = this._skillUsed$.asObservable();
+  onSkillEffects$       = this._skillEffects$.asObservable();
+  onSkillPeek$          = this._skillPeek$.asObservable();
+  onSkillStepSkipped$   = this._skillStepSkipped$.asObservable();
 
   get connectionId(): string | null { return this.hub?.connectionId ?? null; }
   get currentRoomId(): string | null { return this._currentRoomId; }
@@ -275,6 +284,21 @@ export class SignalrService {
     return this.hub.invoke('RespondAppeal', accept);
   }
 
+  /** 發動絕技（不佔手，發動後仍要翻牌或走子）；targets 為選好的目標格，不用選目標的招式傳空陣列。 */
+  useSkill(targets: CellRef[]): Promise<void> {
+    return this.hub.invoke('UseSkill', targets);
+  }
+
+  /** 略過額外一步（周伯通第二翻、東方不敗再走一步），這手到此結束。 */
+  skipSkillStep(): Promise<void> {
+    return this.hub.invoke('SkipSkillStep');
+  }
+
+  /** 自己的絕技面板（能不能用、可選的格子、已偷看到的暗子）。 */
+  getSkillView(): Promise<SkillViewDto | null> {
+    return this.hub.invoke('GetSkillView');
+  }
+
   /** 送出罐頭訊息（以清單索引指定，伺服器以台詞泡泡廣播）。 */
   sendQuickChat(index: number): Promise<void> {
     return this.hub.invoke('SendQuickChat', index);
@@ -323,5 +347,9 @@ export class SignalrService {
     this.hub.on('TournamentUpdate',   (d: Tournament) => this._tournamentUpdate$.next(d));
     this.hub.on('TournamentDrawAvailable', d => this._tournamentDraw$.next(d));
     this.hub.on('TournamentDecided',  d => this._tournamentDecided$.next(d));
+    this.hub.on('SkillUsed',          d => this._skillUsed$.next(d));
+    this.hub.on('SkillEffects',       d => this._skillEffects$.next(d));
+    this.hub.on('SkillPeek',          d => this._skillPeek$.next(d));
+    this.hub.on('SkillStepSkipped',   d => this._skillStepSkipped$.next(d));
   }
 }

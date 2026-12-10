@@ -115,63 +115,66 @@
         </div>
       </ng-container>
 
-      <h3 class="seat-title">{{ seatNames[seatIndex] }}</h3>
+      <ng-container *ngIf="step === 'seatB' || variant">
+        <h3 class="seat-title">{{ seatNames[seatIndex] }}(類型)</h3>
 
-      <div class="chip-row type-toggle">
-        <button type="button" class="chip" [class.selected]="seat.type === 'Human'" (click)="setType('Human')">真人玩家</button>
-        <button type="button" class="chip" [class.selected]="seat.type === 'Ai'" (click)="setType('Ai')">電腦 AI</button>
-      </div>
-
-      <p class="note" *ngIf="isRemoteSeat(seatIndex)">
-        此棋局對手(玩家B)將由線上加入的真人玩家擔任，對方進場時會自己選擇人物。建立棋局後，可分享場地連結或 QR Code 邀請對手。
-      </p>
-      <p class="note" *ngIf="seat.type === 'Human' && !isRemoteSeat(seatIndex)">您是開局玩家，請選擇你的人物。</p>
-
-      <ng-container *ngIf="seat.type === 'Ai'">
-        <h3>AI 強度</h3>
-        <div class="chip-row">
-          <button type="button" class="chip" *ngFor="let d of difficulties"
-                  [class.selected]="seat.difficulty === d.id"
-                  (click)="seat.difficulty = d.id">{{ d.label }}</button>
+        <div class="chip-row type-toggle">
+          <button type="button" class="chip" [class.selected]="seat.type === 'Human'" (click)="setType('Human')">真人玩家</button>
+          <button type="button" class="chip" [class.selected]="seat.type === 'Ai'" (click)="setType('Ai')">電腦 AI</button>
         </div>
-      </ng-container>
 
-      <ng-container *ngIf="!isRemoteSeat(seatIndex)">
-        <h3>人物</h3>
-        <div class="character-grid">
-          <button type="button" class="character-card" *ngIf="seat.type === 'Ai'"
-                  [class.selected]="seat.characterId === RANDOM"
-                  (click)="pickCharacter(RANDOM)">
-            <app-avatar [character]="null" [size]="62"></app-avatar>
-            <span class="name">隨機</span>
-            <span class="meta">由天意決定</span>
-          </button>
-          <button type="button" class="character-card"
-                  *ngFor="let c of content.characters"
-                  [class.selected]="seat.characterId === c.id"
-                  [class.taken]="takenByOther === c.id"
-                  [disabled]="takenByOther === c.id"
-                  [title]="takenByOther === c.id ? '對手已選這位人物' : ''"
-                  (click)="pickCharacter(c.id)">
-            <span class="taken-tag" *ngIf="takenByOther === c.id">對手已選</span>
-            <app-avatar [character]="c" [size]="62"></app-avatar>
-            <span class="name">{{ c.name }}</span>
-            <span class="meta">{{ c.title }}</span>
-            <span class="meta sect">{{ c.sect }}</span>
-          </button>
-        </div>
-      </ng-container>
+        <p class="note" *ngIf="isRemoteSeat(seatIndex)">
+          此棋局對手(玩家B)將由線上加入的真人玩家擔任，對方進場時會自己選擇人物。建立棋局後，可分享場地連結或 QR Code 邀請對手。
+        </p>
+        <p class="note" *ngIf="seat.type === 'Human' && !isRemoteSeat(seatIndex)">您是開局玩家，請選擇你的人物。</p>
 
+        <ng-container *ngIf="seat.type === 'Ai'">
+          <h3>AI 強度</h3>
+          <div class="chip-row">
+            <button type="button" class="chip" *ngFor="let d of difficulties"
+                    [class.selected]="seat.difficulty === d.id"
+                    (click)="setDifficulty(d.id)">{{ d.label }}</button>
+          </div>
+        </ng-container>
+
+        <ng-container *ngIf="showCharacters">
+          <h3>人物</h3>
+          <div class="character-grid">
+            <button type="button" class="character-card" *ngIf="seat.type === 'Ai'"
+                    [class.selected]="seat.characterId === RANDOM"
+                    (click)="pickCharacter(RANDOM)">
+              <app-avatar [character]="null" [size]="62"></app-avatar>
+              <span class="name">隨機</span>
+              <span class="meta">由天意決定</span>
+            </button>
+            <button type="button" class="character-card"
+                    *ngFor="let c of content.characters"
+                    [class.selected]="seat.characterId === c.id"
+                    [class.taken]="takenByOther === c.id"
+                    [disabled]="takenByOther === c.id"
+                    [title]="takenByOther === c.id ? '對手已選這位人物' : ''"
+                    (click)="pickCharacter(c.id)">
+              <span class="taken-tag" *ngIf="takenByOther === c.id">對手已選</span>
+              <app-avatar [character]="c" [size]="62"></app-avatar>
+              <span class="name">{{ c.name }}</span>
+              <span class="meta">{{ c.title }}</span>
+              <span class="meta sect">{{ c.sect }}</span>
+            </button>
+          </div>
+        </ng-container>
+      </ng-container>
 
       <div class="matchup" *ngIf="step === 'seatB'">
-        <span class="label">{{ venue.name }}・{{ variant === 'Xiangqi' ? '象棋' : '暗棋' }}</span>
+        <span class="label">{{ venue.name }}・{{ variant ? variantLabels[variant] : '' }}</span>
         {{ seatSummary(0) }} <span class="vs">對</span> {{ seatSummary(1) }}
       </div>
 
       <div class="actions">
         <button class="btn secondary" (click)="back()">{{ step === 'seatA' ? '取消' : '上一步' }}</button>
-        <button class="btn primary" *ngIf="step === 'seatA'" [disabled]="!seatValid(0)" (click)="nextSeat()">下一步：玩家B</button>
-        <button class="btn primary" *ngIf="step === 'seatB'" [disabled]="!seatValid(0) || !seatValid(1)"
+        <!-- 棋種與玩家A 設定好之前按鈕就在，只是反灰 -->
+        <button class="btn primary" *ngIf="step === 'seatA'" [disabled]="!(variant && seatValid(0))" (click)="nextSeat()">下一步：玩家B</button>
+        <!-- 玩家B 設定好之前按鈕就在，只是反灰（不要等選完才冒出來造成版面跳動） -->
+        <button class="btn primary" *ngIf="step === 'seatB'" [disabled]="!(seatValid(0) && seatValid(1))"
                 style="white-space: pre-line" (click)="startMatch()">{{ startLabel }}</button>
       </div>
     </ng-container>
@@ -220,10 +223,15 @@
 
     <div class="link-section" *ngIf="joinUrl">
       <a class="join-link" [href]="joinUrl" target="_blank" rel="noopener">{{ joinUrl }}</a>
-      <button class="btn-copy" (click)="copyLink()">{{ copied ? '✓ 已複製' : '複製連結' }}</button>
+      <button class="btn-copy" (click)="copyLink()">{{ copied ? '✓ 已複製' : copyFailed ? '請手動複製' : '複製連結' }}</button>
     </div>
 
     <div class="spinner"></div>
     <button class="btn secondary" (click)="cancelWaiting()">取消對局</button>
   </section>
+
+  <!-- 絕技暗棋：選人物前先確認簡介與絕技 -->
+  <app-character-confirm [character]="confirmPick?.character ?? null"
+                         (confirmed)="confirmPickCharacter()" (cancelled)="confirmPick = null">
+  </app-character-confirm>
 </div>

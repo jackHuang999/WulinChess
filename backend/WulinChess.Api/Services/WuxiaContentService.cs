@@ -41,11 +41,18 @@ public sealed class WuxiaContentService
 
         Venues = content.Venues;
         Public = new PublicContentDto(
-            content.Characters.Select(c => new CharacterDto(c.Id, c.Name, c.Title, c.Sect, c.Color, c.Avatar)).ToList(),
+            content.Characters.Select(c => new CharacterDto(c.Id, c.Name, c.Title, c.Sect, c.Color, c.Avatar, SkillInfo(c.Id))).ToList(),
             content.Venues,
             content.QuickChats);
         QuickChats = content.QuickChats;
+        SkillCounter = content.SkillCounter;
     }
+
+    /// <summary>絕技被識破時的對白。</summary>
+    public SkillCounterLines SkillCounter { get; }
+
+    private static CharacterSkillDto? SkillInfo(string characterId) =>
+        Skills.SkillCatalog.For(characterId) is { } s ? new CharacterSkillDto(s.Id, s.Name, s.Description) : null;
 
     /// <summary>罐頭訊息（依索引取用，客戶端只送索引，不能送任意文字）。</summary>
     public IReadOnlyList<string> QuickChats { get; }
@@ -67,6 +74,14 @@ public sealed class WuxiaContentService
         if (variant == GameVariant.Xiangqi) character.XiangqiLines.TryGetValue(key, out lines);
         if (lines is not { Count: > 0 }) character.Lines.TryGetValue(key, out lines);
         if (lines is not { Count: > 0 }) return null;
+
+        // 絕技暗棋：有些人物的吃將台詞喊的正是自己的絕技名，改用沒撞名的那句，免得像是又放了一次絕技
+        if (variant == GameVariant.DarkSkill && ev == DialogueEvent.CaptureGeneral &&
+            Skills.SkillCatalog.For(characterId) is { } skill)
+        {
+            var others = lines.Where(l => !l.Contains(skill.Name)).ToList();
+            if (others.Count > 0) lines = others;
+        }
 
         var opponentName = opponentCharacterId != null && _characters.TryGetValue(opponentCharacterId, out var o)
             ? o.Name

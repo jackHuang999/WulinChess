@@ -28,10 +28,15 @@ public static class WulinHost
         builder.Services.TryAddSingleton<ILanAddressProvider, LanAddress>();
         builder.Services.AddSingleton<IGameRoomService, GameRoomService>();
         // 每個棋種各註冊一份規則與 AI（皆無狀態），執行時依房間的 Variant 取用
-        builder.Services.AddSingleton<IGameLogicService, GameLogicService>();
+        builder.Services.AddSingleton<GameLogicService>();
+        builder.Services.AddSingleton<IGameLogicService>(sp => sp.GetRequiredService<GameLogicService>());
+        builder.Services.AddSingleton<SkillDarkLogicService>();
+        builder.Services.AddSingleton<IGameLogicService>(sp => sp.GetRequiredService<SkillDarkLogicService>());
         builder.Services.AddSingleton<IGameLogicService, XiangqiLogicService>();
         builder.Services.AddSingleton<IGameRulesProvider, GameRulesProvider>();
-        builder.Services.AddSingleton<IVariantAi, DarkChessAi>();
+        builder.Services.AddSingleton<DarkChessAi>();
+        builder.Services.AddSingleton<IVariantAi>(sp => sp.GetRequiredService<DarkChessAi>());
+        builder.Services.AddSingleton<IVariantAi, SkillDarkAi>();
         builder.Services.AddSingleton(_ => XiangqiOpeningBook.LoadDefault(content));
         builder.Services.AddSingleton<IVariantAi, XiangqiAi>();
         builder.Services.AddSingleton<IAiPlayerService, AiPlayerService>();

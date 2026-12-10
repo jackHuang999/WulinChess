@@ -39,7 +39,7 @@ import { ConfirmDialogService, ConfirmRequest } from '../services/confirm-dialog
       animation: pop .18s cubic-bezier(0.175, 0.885, 0.32, 1.275);
     }
     h2 { margin: 0 0 .6rem; font-size: 1.35rem; color: #ffe08a; letter-spacing: .1em; }
-    p { margin: 0 0 1.2rem; font-size: 1.02rem; line-height: 1.6; }
+    p { margin: 0 0 1.2rem; font-size: 1.02rem; line-height: 1.6; white-space: pre-line; }
     .actions { display: flex; gap: .7rem; }
     .btn {
       flex: 1; padding: .7rem .5rem; border-radius: 8px; border: none;

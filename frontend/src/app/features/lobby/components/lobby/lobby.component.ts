@@ -5,6 +5,7 @@ import * as QRCode from 'qrcode';
 import { SignalrService } from '../../../../core/services/signalr.service';
 import { ContentService } from '../../../../core/services/content.service';
 import { ShareUrlService } from '../../../../core/services/share-url.service';
+import { copyText } from '../../../../core/copy-text';
 import {
   CharacterInfo, DIFFICULTIES, DIFFICULTY_LABEL, Difficulty, MatchSeat, SeatInfo, SeatType, VenueInfo, VenueState, VenueStatus,
   WuxiaContent
@@ -22,9 +23,9 @@ type Step = 'venue' | 'seatA' | 'seatB' | 'join' | 'watch';
 type Mode = 'overview' | 'setup';
 
 interface SeatSetup {
-  type: SeatType;
-  characterId: string;   // AI 可為 RANDOM
-  difficulty: Difficulty;
+  type: SeatType | null;   // null＝尚未選擇
+  characterId: string;     // AI 可為 RANDOM；'' ＝尚未選擇
+  difficulty: Difficulty | null;
 }
 
 const RANDOM = 'random';
@@ -48,14 +49,15 @@ export class LobbyComponent implements OnInit, OnDestroy {
   venueStatus: Record<string, VenueStatus> = {};
 
   seats: SeatSetup[] = [
-    { type: 'Human', characterId: '', difficulty: 'Advanced' },   // 人物在資料載入後預設為第一位
-    { type: 'Ai', characterId: RANDOM, difficulty: 'Advanced' },
+    { type: null, characterId: '', difficulty: null },
+    { type: null, characterId: '', difficulty: null },
   ];
   joinCharacterId: string | null = null;
   /** 開新局時選擇的棋種。 */
-  variant: GameVariant = 'Dark';
+  variant: GameVariant | null = null;
+  readonly variantLabels = VARIANT_LABEL;
   readonly variants: { id: GameVariant; label: string }[] =
-    (['Dark', 'Xiangqi'] as GameVariant[]).map(id => ({ id, label: VARIANT_LABEL[id] }));
+    (['Dark', 'DarkSkill', 'Xiangqi'] as GameVariant[]).map(id => ({ id, label: VARIANT_LABEL[id] }));
 
   // 大廳 QR Code（給其他裝置掃描進入）；電腦有多個網路時可切換網址
   lobbyUrl = '';
@@ -70,6 +72,7 @@ export class LobbyComponent implements OnInit, OnDestroy {
   joinUrl = '';
   qrDataUrl = '';
   copied = false;
+  copyFailed = false;
   errorMsg = '';
 
   // setup 模式要設定的場地，載入完成後套用
@@ -113,9 +116,7 @@ export class LobbyComponent implements OnInit, OnDestroy {
     this.subs.add(this.contentService.content$.subscribe({
       next: c => {
         this.content = c;
-        // 預設頭像：真人為第一位人物，AI 為「隨機」
         if (!this.character(this.joinCharacterId)) this.joinCharacterId = this.firstCharacterId;
-        if (!this.character(this.seats[0].characterId)) this.seats[0].characterId = this.firstCharacterId ?? '';
         this.applyPendingVenue();
       },
       error: () => this.errorMsg = '無法載入人物與場地資料',
@@ -265,7 +266,7 @@ export class LobbyComponent implements OnInit, OnDestroy {
   nextSeat(): void {
     const b = this.seats[1];
     if (b.characterId && b.characterId === this.takenCharacterId(1))
-      b.characterId = b.type === 'Ai' ? RANDOM : this.firstFreeCharacterId(this.takenCharacterId(1)) ?? '';
+      b.characterId = '';
     this.step = 'seatB';
     window.scrollTo({ top: 0 });
   }
@@ -298,21 +299,60 @@ export class LobbyComponent implements OnInit, OnDestroy {
 
   setType(type: SeatType): void {
     const s = this.seat;
+    if (s.type === type) return;
     s.type = type;
-    // 切換類型時重設為預設頭像：真人為第一位（未被另一方選走的）人物，AI 為「隨機」
-    s.characterId = type === 'Ai' ? RANDOM : this.firstFreeCharacterId(this.takenByOther) ?? '';
+    // 切換類型時清除強度與人物，重新選擇
+    s.difficulty = null;
+    s.characterId = '';
+  }
+
+  setDifficulty(d: Difficulty): void {
+    if (this.seat.difficulty === d) return;
+    this.seat.difficulty = d;
+    this.seat.characterId = '';
+  }
+
+  /** 目前座位是否已到「選人物」的步驟（類型選好；AI 還要選好強度；線上加入的座位不用選）。 */
+  get showCharacters(): boolean {
+    const s = this.seat;
+    if (!s.type || this.isRemoteSeat(this.seatIndex)) return false;
+    return s.type === 'Human' || !!s.difficulty;
   }
 
   /** 選好人物頭像後，捲動並聚焦到下方的主要按鈕（下一步／開戰）。 */
   pickCharacter(id: string): void {
     if (id === this.takenByOther) return;   // 已被另一方選走
+    // 絕技暗棋的真人座位：先看人物簡介與絕技，確認後才選取；AI 座位（含「隨機」）沒有絕技，直接選
+    const c = this.character(id);
+    if (this.variant === 'DarkSkill' && this.seat.type === 'Human' && c) {
+      this.confirmPick = { character: c, join: false };
+      return;
+    }
     this.seat.characterId = id;
     this.focusPrimaryAction();
   }
 
   pickJoinCharacter(id: string): void {
     if (id === this.joinTakenId) return;   // 建立者已選這位人物
+    const c = this.character(id);
+    if (c && this.venue && this.venueStatus[this.venue.id]?.variant === 'DarkSkill') {
+      this.confirmPick = { character: c, join: true };
+      return;
+    }
     this.joinCharacterId = id;
+    this.focusPrimaryAction();
+  }
+
+  /** 選角確認視窗（絕技暗棋）：目前等待確認的人物。 */
+  confirmPick: { character: CharacterInfo; join: boolean } | null = null;
+
+  /** 按「確認選取」：才把人物卡設為選取中，再接原本的動作（焦點移到下一步、捲到底）。 */
+  confirmPickCharacter(): void {
+    const p = this.confirmPick;
+    this.confirmPick = null;
+    if (!p) return;
+    if (p.join) this.joinCharacterId = p.character.id;
+    else this.seat.characterId = p.character.id;
     this.focusPrimaryAction();
   }
 
@@ -328,9 +368,10 @@ export class LobbyComponent implements OnInit, OnDestroy {
 
   seatValid(i: number): boolean {
     const s = this.seats[i];
+    if (!s.type) return false;
     if (this.isRemoteSeat(i)) return true;
     if (s.characterId && s.characterId === this.takenCharacterId(i)) return false;
-    if (s.type === 'Ai') return s.characterId === RANDOM || !!this.character(s.characterId);
+    if (s.type === 'Ai') return !!s.difficulty && (s.characterId === RANDOM || !!this.character(s.characterId));
     return !!this.character(s.characterId);
   }
 
@@ -349,7 +390,7 @@ export class LobbyComponent implements OnInit, OnDestroy {
   }
 
   async startMatch(): Promise<void> {
-    if (!this.venue || !this.content || !this.seatValid(0) || !this.seatValid(1)) return;
+    if (!this.venue || !this.content || !this.variant || !this.seatValid(0) || !this.seatValid(1)) return;
 
     // 隨機的 AI 人物在此決定，並盡量避開另一位玩家的人物
     const chosen = this.seats.map(s => s.characterId).filter(id => id && id !== RANDOM);
@@ -362,7 +403,7 @@ export class LobbyComponent implements OnInit, OnDestroy {
           id = list[Math.floor(Math.random() * list.length)].id;
           chosen.push(id);
         }
-        return { type: 'Ai', characterId: id, difficulty: s.difficulty };
+        return { type: 'Ai', characterId: id, difficulty: s.difficulty! };
       }
       if (this.isRemoteSeat(i)) return { type: 'Human', characterId: null, difficulty: null };
       return { type: 'Human', characterId: s.characterId, difficulty: null };
@@ -371,7 +412,7 @@ export class LobbyComponent implements OnInit, OnDestroy {
     this.errorMsg = '';
     this.submitting = true;
     await this.signalr.ready;
-    this.signalr.createMatch(this.venue.id, dto[0], dto[1], this.variant)
+    this.signalr.createMatch(this.venue.id, dto[0], dto[1], this.variant!)
       .catch(() => { this.errorMsg = '連線失敗，請稍後再試'; this.submitting = false; });
   }
 
@@ -407,11 +448,14 @@ export class LobbyComponent implements OnInit, OnDestroy {
     this.closeWindow();
   }
 
-  copyLink(): void {
-    navigator.clipboard.writeText(this.joinUrl).then(() => {
-      this.copied = true;
-      setTimeout(() => this.copied = false, 2000);
-    });
+  async copyLink(): Promise<void> {
+    if (!await copyText(this.joinUrl)) {
+      this.copyFailed = true;
+      setTimeout(() => this.copyFailed = false, 3000);
+      return;
+    }
+    this.copied = true;
+    setTimeout(() => this.copied = false, 2000);
   }
 
   // ── 分享網址 ─────────────────────────────────────────────

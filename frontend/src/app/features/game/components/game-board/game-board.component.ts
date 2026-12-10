@@ -5,7 +5,7 @@ import { debounceTime, takeUntil } from 'rxjs/operators';
 import { GameStateService } from '../../../../core/services/game-state.service';
 import { SignalrService } from '../../../../core/services/signalr.service';
 import { ContentService } from '../../../../core/services/content.service';
-import { BoardMove, GameState, PlayerInfo } from '../../../../models/game-state.model';
+import { BoardMove, GameState, PlayerInfo, SkillSeatDto, SkillUsedDto } from '../../../../models/game-state.model';
 import {
   CharacterInfo, DIFFICULTY_LABEL, DialogueDto, Difficulty, VenueInfo, WuxiaContent
 } from '../../../../models/content.model';
@@ -16,6 +16,9 @@ import { PlayerPanelComponent } from '../player-panel/player-panel.component';
 import { ConfirmDialogService } from '../../../../core/services/confirm-dialog.service';
 import { SoundService } from '../../../../core/services/sound.service';
 import { MusicService } from '../../../../core/services/music.service';
+import { SkillService } from '../../../../core/services/skill.service';
+import { SKILL_IMPACT_MS, SKILL_METEOR_AT_MS, SKILL_METEOR_FLIGHT_MS } from '../../../../core/skill-timing';
+import { PeekedPieceDto, SkillEffectDto } from '../../../../models/game-state.model';
 
 const BUBBLE_MS = 4000;
 
@@ -186,6 +189,7 @@ export class GameBoardComponent implements OnInit, AfterViewInit, OnDestroy {
     private confirmDialog: ConfirmDialogService,
     private sound: SoundService,
     private music: MusicService,
+    readonly skill: SkillService,
   ) {}
 
   ngOnInit(): void {
@@ -207,6 +211,7 @@ export class GameBoardComponent implements OnInit, AfterViewInit, OnDestroy {
       })
     );
     this.subs.add(this.contentService.content$.subscribe(c => { this.content = c; this.updateMusic(); }));
+    this.subs.add(this.skill.used$.subscribe(d => this.onSkillUsed(d)));
     this.introTimer = setTimeout(() => this.showVenueIntro = false, 3200);
     // 需在 state 訂閱之後，才能以 roomId 過濾掉上一局殘留的台詞
     this.subs.add(this.signalr.onDialogue$.subscribe(d => this.onDialogue(d)));
@@ -690,7 +695,7 @@ export class GameBoardComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   get canMoveNow(): boolean {
-    return !this.ultimate && !this.firstDrawRunning && !!this.state && this.state.isMyTurn && this.state.status === GameStatus.InProgress;
+    return !this.ultimate && !this.skillBusy && !this.firstDrawRunning && !!this.state && this.state.isMyTurn && this.state.status === GameStatus.InProgress;
   }
 
   /** 正被將軍的一方：下一手方。 */
@@ -724,7 +729,7 @@ export class GameBoardComponent implements OnInit, AfterViewInit, OnDestroy {
 
   isDraggable(row: number, col: number): boolean {
     const s = this.state;
-    if (!s || !s.isMyTurn || s.status !== GameStatus.InProgress || this.firstDrawRunning) return false;
+    if (!s || !s.isMyTurn || s.status !== GameStatus.InProgress || this.firstDrawRunning || this.skill.targeting || this.skillBusy) return false;
     const cell = s.board[row][col];
     return !cell.isEmpty && !cell.isFaceDown && cell.pieceColor === s.myColor;
   }
@@ -809,7 +814,18 @@ export class GameBoardComponent implements OnInit, AfterViewInit, OnDestroy {
 
   // ── 點擊事件 ─────────────────────────────────────────────
 
+  private lastTouchTapAt = 0;
+
+  /** 格子的 click 事件：觸控點擊已由 touchend 處理過，瀏覽器補送的 click 要略過。 */
+  onCellClickEvent(row: number, col: number): void {
+    if (Date.now() - this.lastTouchTapAt < 600) return;
+    this.onCellClick(row, col);
+  }
+
   onCellClick(row: number, col: number): void {
+    // 選絕技目標時，點擊用來選目標，不翻牌也不走子
+    if (this.skillBusy) return;
+    if (this.skill.handleCell(row, col)) return;
     const state = this.state;
     // 大絕招演出中棋步尚未送達，盤面與輪次還是舊的，不接受操作
     if (this.ultimate || this.firstDrawRunning || !state || !state.isMyTurn || state.status !== GameStatus.InProgress) return;
@@ -892,6 +908,171 @@ export class GameBoardComponent implements OnInit, AfterViewInit, OnDestroy {
     }
     this.router.navigate(['/lobby']);
   }
+
+  // ── 絕技（絕技暗棋） ─────────────────────────────────────
+
+  /** 絕技詳情視窗。 */
+  skillDetailOpen = false;
+
+  /** 角色絕技演出橫幅（約 1.2 秒）。 */
+  skillBanner: { key: number; name: string; text: string; character: CharacterInfo | null; color: string; mine: boolean; countered: boolean } | null = null;
+  private skillBannerTimer?: ReturnType<typeof setTimeout>;
+
+  /** 點人物卡查看那位真人的絕技（對手；觀戰時雙方都可以）。null＝視窗沒開。 */
+  seatSkill: SkillSeatDto | null = null;
+
+  /** 這張人物卡有沒有可以查看的絕技：只有真人座位有；自己的用絕技列的「詳情」。 */
+  skillSeatOf(player: PlayerInfo | null): SkillSeatDto | null {
+    if (!player || this.state?.variant !== 'DarkSkill') return null;
+    if (player.connectionId === this.signalr.connectionId) return null;
+    return this.state.skillSeats.find(s => s.connectionId === player.connectionId && !!s.name) ?? null;
+  }
+
+  get seatSkillOwner(): string {
+    return this.content?.characters.find(c => c.id === this.seatSkill?.characterId)?.name ?? '';
+  }
+
+  /** 以目前狀態為準：視窗開著時對方發動了，文字跟著變。 */
+  get seatSkillUsed(): boolean {
+    return !!this.state?.skillSeats.find(s => s.connectionId === this.seatSkill?.connectionId)?.used;
+  }
+
+  openSeatSkill(player: PlayerInfo | null): void {
+    const seat = this.skillSeatOf(player);
+    if (seat) this.seatSkill = seat;
+  }
+
+  /** 只有絕技暗棋中擁有絕技的真人玩家（非觀戰）才顯示絕技列。 */
+  get showSkillBar(): boolean {
+    return !!this.state && this.state.variant === 'DarkSkill' && !this.state.isSpectator && this.skill.hasSkill;
+  }
+
+  get skillHintText(): string {
+    const v = this.skill.view;
+    const need = v?.targetCount ?? 0;
+    // 兩階段（蕭峰）：先選敵子，再選要挪到的空格
+    if (v?.next) return this.skill.picked.length === 0
+      ? '請點選要挪動的敵子（亮青色閃爍）'
+      : '再點選要挪到的空格（亮青色閃爍）';
+    return `請點選亮青色閃爍的目標（${this.skill.picked.length}／${need}），選滿後自動發動`;
+  }
+
+  /** 已發動、這一手有新增走法或額外一步時，絕技列顯示的提示。 */
+  get skillModeText(): string {
+    switch (this.skill.mode) {
+      case 'SecondFlip': return '可以再翻一枚暗子，或按「略過」';
+      case 'BonusMove':  return '同一枚棋子可再走一步（亮青色位置），或按「略過」';
+      default:           return '這一手有新增走法：點亮青色閃爍的棋子，再點落點';
+    }
+  }
+
+  /** 棋盤上要用亮青色標出的「新增走法」：沒選棋子時標起點，選了棋子後標它的落點。 */
+  extraHint(row: number, col: number): boolean {
+    if (!this.skill.mode || this.skill.mode === 'SecondFlip' || !this.state?.isMyTurn) return false;
+    return this.selectedRow >= 0
+      ? this.skill.isExtraDest(row, col, this.selectedRow, this.selectedCol)
+      : this.skill.hasExtraFrom(row, col);
+  }
+
+  get skillStatusText(): string {
+    if (this.skill.canActivate && !this.state?.isMyTurn) return '輪到你時可以發動';
+    return this.skill.statusText;
+  }
+
+  /** 剛發動的絕技：標籤（盾 3、封、爆、偷看）要等流星打到棋子才顯示，格子先記在這裡。 */
+  private pendingMarks = new Set<string>();
+  private markTimers: ReturnType<typeof setTimeout>[] = [];
+
+  effectAt(row: number, col: number): SkillEffectDto | null {
+    if (this.pendingMarks.has(`${row},${col}`)) return null;
+    const own = this.state?.skillEffects.find(e => e.row === row && e.col === col);
+    if (own) return own;
+    // 佛門止戈是全場效果：所有棋子都標「封 N」
+    const truce = this.state?.skillEffects.find(e => e.kind === 'Truce');
+    if (truce && this.state && !this.state.board[row][col].isEmpty) return { ...truce, row, col };
+    return null;
+  }
+
+  peekAt(row: number, col: number): PeekedPieceDto | null {
+    if (this.pendingMarks.has(`${row},${col}`)) return null;
+    return this.skill.peeked.get(`${row},${col}`) ?? null;
+  }
+
+  private clearSkillMarks(): void {
+    this.markTimers.forEach(clearTimeout);
+    this.markTimers = [];
+    this.pendingMarks.clear();
+    this.skillBusy = false;
+    this.swapAnimCells = [];
+  }
+
+  private onSkillUsed(d: SkillUsedDto): void {
+    const character = this.content?.characters.find(c => c.id === d.characterId) ?? null;
+    this.skillBanner = {
+      key: Date.now(), name: d.name, text: d.text.replace(/^[^：]*：/, ''), character, color: character?.color ?? '#d4a017',
+      mine: d.connectionId === this.signalr.connectionId,
+      countered: !!d.countered,
+    };
+    clearTimeout(this.skillBannerTimer);
+    // 橫幅停 4 秒（與 scss 的 skill-banner 動畫一致）；出現滿 2 秒就從橫幅射出流星，
+    // 標籤（盾 3 等）要等流星打到棋子才浮現
+    this.skillBannerTimer = setTimeout(() => this.skillBanner = null, 4000);
+    this.clearSkillMarks();
+    d.cells.forEach(c => this.pendingMarks.add(`${c.row},${c.col}`));
+    this.markTimers.push(setTimeout(() => this.launchMeteors(d.cells, character?.color ?? '#ffd54a'),
+      GameBoardComponent.METEOR_AT_MS));
+    d.cells.forEach((c, i) => this.markTimers.push(setTimeout(
+      () => this.pendingMarks.delete(`${c.row},${c.col}`),
+      GameBoardComponent.METEOR_AT_MS + GameBoardComponent.METEOR_FLIGHT_MS + i * 180)));
+    this.sound.play(d.countered ? 'countered' : 'skill');
+
+    // 換位類絕技：流星打到前盤面還是舊的，這段時間不接受操作；換位發生時兩枚棋子播彈跳動畫
+    if (d.swapped) {
+      this.skillBusy = true;
+      this.markTimers.push(setTimeout(() => {
+        this.swapAnimCells = d.cells.map(c => `${c.row},${c.col}`);
+        this.skillBusy = false;
+        this.markTimers.push(setTimeout(() => this.swapAnimCells = [], 700));
+      }, SKILL_IMPACT_MS));
+    }
+  }
+
+  /** 換位演出期間（等流星打到）：盤面尚未更新，不接受操作。 */
+  skillBusy = false;
+  /** 剛換位的兩格，播彈跳動畫。 */
+  swapAnimCells: string[] = [];
+  isSwapAnim(row: number, col: number): boolean { return this.swapAnimCells.includes(`${row},${col}`); }
+
+  /** 流星：從橫幅所在處飛向每個目標格，落點有一圈擴散的光環；多個目標依序錯開射出。 */
+  meteors: { key: number; x0: number; y0: number; dx: number; dy: number; ang: number; len: number; delay: number; color: string }[] = [];
+  private meteorTimer?: ReturnType<typeof setTimeout>;
+  /** 橫幅出現後多久射出流星、流星飛行時間（與 scss 的 meteor-fly 0.55 秒一致）。 */
+  private static readonly METEOR_AT_MS = SKILL_METEOR_AT_MS;
+  private static readonly METEOR_FLIGHT_MS = SKILL_METEOR_FLIGHT_MS;
+  trackMeteor = (_: number, m: { key: number }) => m.key;
+
+  private launchMeteors(cells: { row: number; col: number }[], color: string): void {
+    const banner = document.querySelector('.skill-banner')?.getBoundingClientRect();
+    if (!banner || cells.length === 0) return;
+    const x0 = banner.left + banner.width * 0.6;
+    const y0 = banner.top + banner.height / 2;
+    const list: typeof this.meteors = [];
+    cells.forEach((c, i) => {
+      const el = document.querySelector(`.board-cell[data-row="${c.row}"][data-col="${c.col}"]`);
+      const r = el?.getBoundingClientRect();
+      if (!r) return;
+      const dx = r.left + r.width / 2 - x0;
+      const dy = r.top + r.height / 2 - y0;
+      list.push({ key: Date.now() + i, x0, y0, dx, dy, ang: Math.atan2(dy, dx) * 180 / Math.PI,
+        len: Math.min(220, Math.hypot(dx, dy) * 0.6), delay: i * 0.18, color });
+    });
+    this.meteors = list;
+    clearTimeout(this.meteorTimer);
+    this.meteorTimer = setTimeout(() => this.meteors = [], 1800);
+  }
+
+  @HostListener('document:keydown.escape')
+  onSkillEscape(): void { this.skillDetailOpen = false; }
 
   get quickChats(): string[] { return this.content?.quickChats ?? []; }
 
@@ -982,6 +1163,7 @@ export class GameBoardComponent implements OnInit, AfterViewInit, OnDestroy {
     this.appealSeconds = 0;
     this.appealPending = this.appealRequested = this.appealDeclined = false;
     this.capturedByMe = []; this.capturedByOpponent = [];
+    this.skillDetailOpen = false; this.seatSkill = null; this.skillBanner = null; clearTimeout(this.skillBannerTimer); this.meteors = []; this.clearSkillMarks();   // 上一局的絕技紀錄
     clearTimeout(this.ultimateBubble?.timer);
     this.bubbles = {}; this.surrender = null; this.ultimate = null; this.ultimateSpeaker = null; this.shake = false;
     this.moveAnim = null; this.flipAnimPos = null; this.captureAnimPos = null;
@@ -1143,7 +1325,8 @@ export class GameBoardComponent implements OnInit, AfterViewInit, OnDestroy {
     this.ghostLabel  = '';
 
     if (!wasDrag) {
-      // 視為點擊
+      // 視為點擊；瀏覽器隨後還會補送一個 click，記下時間讓它略過，否則同一下會處理兩次（選目標又取消選取）
+      this.lastTouchTapAt = Date.now();
       this.onCellClick(fromRow, fromCol);
     } else if (!this.ultimate && toRow >= 0 && !(toRow === fromRow && toCol === fromCol)) {
       this.signalr.movePiece(fromRow, fromCol, toRow, toCol);

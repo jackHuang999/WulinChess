@@ -3,6 +3,7 @@ using WulinChess.Api.Hubs;
 using WulinChess.Api.Models;
 using WulinChess.Api.Models.Enums;
 using WulinChess.Api.Services.Interfaces;
+using WulinChess.Api.Services.Skills;
 using WulinChess.Api.Services.Xiangqi;
 using Microsoft.AspNetCore.SignalR;
 
@@ -160,6 +161,7 @@ public sealed class GameEventService
     public async Task BroadcastFlipAsync(GameRoom room, FlipResultDto result)
     {
         await Group(room).SendAsync("CardFlipped", result);
+        await PushSkillEffectsAsync(room);
         await PushVenueBoardAsync(room);
 
         // 翻出將／帥：由該將帥所屬的一方發言（第一手翻牌後雙方顏色已確定）
@@ -187,6 +189,10 @@ public sealed class GameEventService
             ? type : null;
         var mover = room.Players.FirstOrDefault(p => p.ConnectionId == moverId);
 
+        // 剛發動絕技就吃到將／帥：等絕技演完再放大絕招，兩者不重疊
+        if (captured == PieceType.General && room.SkillShowUntil - DateTime.UtcNow is var wait && wait > TimeSpan.Zero)
+            await Task.Delay(wait);
+
         // 吃將／帥：先放大絕招，播完才顯示走子與雙方對白；這段期間 AI 也不會接著下
         if (captured == PieceType.General && mover != null && await SayAsync(room, mover, DialogueEvent.CaptureGeneral))
         {
@@ -200,6 +206,7 @@ public sealed class GameEventService
         }
 
         await Group(room).SendAsync("PieceMoved", result);
+        await PushSkillEffectsAsync(room);
         await PushVenueBoardAsync(room);
 
         if (captured != null)
@@ -222,6 +229,74 @@ public sealed class GameEventService
         if (result.WinnerId != null) await FinishAsync(room, result.WinnerId);
         else if (room.TournamentId != null) await CheckTournamentDrawAsync(room);
         else if (room.HasAi && room.IdleMoveCount >= AiIdleDrawLimit) await FinishAsync(room, "draw");
+    }
+
+    // ──────────────────────── 絕技暗棋 ────────────────────────
+
+    /// <summary>每手之後送出生效中的絕技效果（剩餘手數、位置），前端據此更新棋子上的圖示。非絕技暗棋不送。</summary>
+    private async Task PushSkillEffectsAsync(GameRoom room)
+    {
+        if (room.Skill != null) await Group(room).SendAsync("SkillEffects", SkillEngine.DescribeEffects(room));
+    }
+
+    /// <summary>
+    /// 廣播絕技發動（公開部分含發動後的盤面與效果）；偷看到的暗子只送給發動者本人。
+    /// 絕技不佔手，發動後仍輪到發動者。
+    /// </summary>
+    public async Task BroadcastSkillUsedAsync(GameRoom room, string casterId, ISkill skill, SkillOutcome outcome)
+    {
+        var caster = room.Players.First(p => p.ConnectionId == casterId);
+        room.LastActivityAt = DateTime.UtcNow;
+        await Group(room).SendAsync("SkillUsed", new SkillUsedDto(
+            room.RoomId, casterId, caster.CharacterId, skill.Id, skill.Name, outcome.Text, outcome.Cells,
+            GameStateMapper.ToCells(room), SkillEngine.DescribeEffects(room), outcome.Swapped, outcome.Countered));
+        if (outcome.Peeked != null)
+            await _hub.Clients.Client(casterId).SendAsync("SkillPeek", outcome.Peeked);
+        room.SkillShowUntil = DateTime.UtcNow + SkillShowTime;
+        await PushVenueBoardAsync(room);
+        if (outcome.Countered) _ = SayCounteredAsync(room, caster);
+        else await SayAsync(room, caster, DialogueEvent.Skill);
+    }
+
+    /// <summary>絕技橫幅的演出長度；期間吃到將／帥時，大絕招等它播完才開始。</summary>
+    public static readonly TimeSpan SkillShowTime = TimeSpan.FromMilliseconds(4000);
+
+    /// <summary>絕技被識破：橫幅滑出後對手先開口，發動者再回應。</summary>
+    public static readonly TimeSpan CounterLineDelay = TimeSpan.FromMilliseconds(1200);
+    public static readonly TimeSpan CounterReplyDelay = TimeSpan.FromMilliseconds(2800);
+
+    private async Task SayCounteredAsync(GameRoom room, Player caster)
+    {
+        try
+        {
+            var state = room.Skill;   // 重打會換一份新的絕技狀態，舊對白就不再送
+            var opponent = room.GetOpponent(caster.ConnectionId);
+            var lines = _content.SkillCounter;
+
+            await Task.Delay(CounterLineDelay);
+            if (opponent == null || room.Status != GameStatus.InProgress || room.Skill != state) return;
+            await Group(room).SendAsync("Dialogue",
+                new DialogueDto(room.RoomId, opponent.ConnectionId, opponent.CharacterId, "SkillCountered", lines.Opponent));
+
+            await Task.Delay(CounterReplyDelay);
+            if (room.Status != GameStatus.InProgress || room.Skill != state) return;
+            await Group(room).SendAsync("Dialogue",
+                new DialogueDto(room.RoomId, caster.ConnectionId, caster.CharacterId, "SkillConcede", lines.Reply));
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "識破對白送出失敗：{RoomId}", room.RoomId);
+        }
+    }
+
+    /// <summary>略過額外一步後換手：通知雙方輪到誰、有沒有分出勝負（蛇毒消失的棋子也在這裡帶出）。</summary>
+    public async Task BroadcastStepSkippedAsync(GameRoom room, string? winnerId, List<CellRef>? removed)
+    {
+        await Group(room).SendAsync("SkillStepSkipped",
+            new SkillStepSkippedDto(room.RoomId, room.CurrentTurnConnectionId!, winnerId, removed));
+        await PushSkillEffectsAsync(room);
+        await PushVenueBoardAsync(room);
+        if (winnerId != null) await FinishAsync(room, winnerId);
     }
 
     // ──────────────────────── 象棋 ────────────────────────

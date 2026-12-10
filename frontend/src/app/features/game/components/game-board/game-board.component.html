@@ -38,6 +38,9 @@
   <div class="board-wrapper" [class.shake]="shake" [style.--cell-size.px]="cellSize">
     <!-- 台詞氣泡一律放在棋盤外：對手的往上、自己的往下，不遮住棋子 -->
     <app-player-panel *ngIf="state"
+      [class.has-skill]="!!skillSeatOf(topPlayer)"
+      [attr.title]="skillSeatOf(topPlayer) ? '點一下查看絕技' : null"
+      (click)="openSeatSkill(topPlayer)"
       [label]="seatLabel(topPlayer)"
       [character]="characterOf(topPlayer)"
       [colorText]="colorTextOf(topPlayer)"
@@ -86,9 +89,12 @@
           [class.move-dest]="isMoveDest(row, col)"
           [class.move-source]="isMoveSource(row, col)"
           [class.flip-anim]="isFlipAnim(row, col)"
+          [class.skill-targeting]="skill.isCandidate(row, col)"
+          [class.swap-anim]="isSwapAnim(row, col)"
+          [class.has-skill-mark]="!!effectAt(row, col) || !!peekAt(row, col)"
           [style.--mx]="isMoveDest(row, col) ? moveOffset('x') : null"
           [style.--my]="isMoveDest(row, col) ? moveOffset('y') : null"
-          (click)="onCellClick(row, col)"
+          (click)="onCellClickEvent(row, col)"
           (dragstart)="onDragStart($event, row, col)"
           (dragover)="onDragOver($event, row, col)"
           (dragleave)="onDragLeave($event, row, col)"
@@ -98,7 +104,11 @@
           <app-chess-cell
             [cell]="state.board[row][col]"
             [isSelected]="isSelected(row, col)"
-            [isDragging]="isDragSource(row, col) || isTouchDragSource(row, col)">
+            [isDragging]="isDragSource(row, col) || isTouchDragSource(row, col)"
+            [skillCandidate]="skill.isCandidate(row, col) || extraHint(row, col)"
+            [skillPicked]="skill.isPicked(row, col)"
+            [effect]="effectAt(row, col)"
+            [peek]="peekAt(row, col)">
           </app-chess-cell>
         </div>
       </div>
@@ -107,6 +117,9 @@
     <!-- 自己的人物卡（下方）＋罐頭訊息按鈕 -->
     <div class="my-panel" *ngIf="state">
     <app-player-panel
+      [class.has-skill]="!!skillSeatOf(bottomPlayer)"
+      [attr.title]="skillSeatOf(bottomPlayer) ? '點一下查看絕技' : null"
+      (click)="openSeatSkill(bottomPlayer)"
       [label]="seatLabel(bottomPlayer)"
       [character]="characterOf(bottomPlayer)"
       [colorText]="colorTextOf(bottomPlayer)"
@@ -117,6 +130,25 @@
       [order]="orderOf('bottom')" [orderFinal]="!!firstDraw?.done"
       [countdown]="countdownOf(bottomPlayer)">
     </app-player-panel>
+
+      <!-- 絕技列（絕技暗棋的真人玩家）：與罐頭訊息同一列、靠左，只放招式名與兩個按鈕；說明在「詳情」裡 -->
+      <div class="skill-bar" *ngIf="showSkillBar" [class.targeting]="skill.targeting"
+           [style.--role-color]="characterOf(bottomPlayer)?.color" (click)="$event.stopPropagation()">
+        <ng-container *ngIf="!skill.targeting && skill.mode">
+          <span class="skill-name hint">{{ skillModeText }}</span>
+          <button type="button" class="skill-btn" *ngIf="skill.mode !== 'Enhanced'" (click)="skill.skip()">略過</button>
+        </ng-container>
+        <ng-container *ngIf="!skill.targeting && !skill.mode">
+          <span class="skill-name">{{ skill.view?.name }}</span>
+          <button type="button" class="skill-btn ghost" (click)="skillDetailOpen = true">詳情</button>
+          <button type="button" class="skill-btn" [disabled]="!skill.canActivate || !canMoveNow"
+                  [title]="skillStatusText" (click)="skill.activate()">發動絕技</button>
+        </ng-container>
+        <ng-container *ngIf="skill.targeting">
+          <span class="skill-name hint">{{ skillHintText }}</span>
+          <button type="button" class="skill-btn cancel" (click)="skill.cancel()">取消</button>
+        </ng-container>
+      </div>
 
       <div class="quick-chat" *ngIf="canQuickChat" (click)="$event.stopPropagation()">
         <button type="button" class="qc-btn" [disabled]="quickChatCooling"
@@ -155,6 +187,53 @@
 
   <app-move-list *ngIf="state && isXiangqi" [moves]="state.moveList" [open]="moveListOpen"
                  (closed)="moveListOpen = false"></app-move-list>
+
+  <!-- 絕技流星：橫幅收掉時射向施放的棋子（只用軌跡與落點光環，不暗場、不閃光、不震動） -->
+  <ng-container *ngFor="let m of meteors; trackBy: trackMeteor">
+    <div class="meteor" [style.left.px]="m.x0 - m.len" [style.top.px]="m.y0 - 4.5" [style.width.px]="m.len"
+         [style.--dx.px]="m.dx" [style.--dy.px]="m.dy" [style.--ang.deg]="m.ang"
+         [style.--delay.s]="m.delay" [style.--mc]="m.color"></div>
+    <div class="meteor-hit" [style.left.px]="m.x0 + m.dx" [style.top.px]="m.y0 + m.dy"
+         [style.--delay.s]="m.delay" [style.--mc]="m.color"></div>
+  </ng-container>
+
+  <!-- 佛門止戈：全場效果沒有目標棋子，用一個提示條讓雙方都看得到 -->
+
+  <!-- 絕技詳情視窗 -->
+  <div class="skill-detail-backdrop" *ngIf="skillDetailOpen && skill.view as v" (click)="skillDetailOpen = false">
+    <div class="skill-detail" role="dialog" aria-modal="true" [attr.aria-label]="v.name"
+         [style.--role-color]="characterOf(bottomPlayer)?.color" (click)="$event.stopPropagation()">
+      <div class="sd-tag">個人絕技</div>
+      <div class="sd-name">{{ v.name }}</div>
+      <p class="sd-desc">{{ v.description }}</p>
+      <p class="sd-status" [class.ready]="skill.canActivate && state?.isMyTurn">{{ skillStatusText }}</p>
+      <p class="sd-rule">每局限用一次，雙方各自前 3 手不能用；發動不佔手，發動後仍要照常翻牌或走子。</p>
+      <button type="button" class="sd-close" (click)="skillDetailOpen = false">關閉</button>
+    </div>
+  </div>
+
+  <!-- 點人物卡查看對方的絕技 -->
+  <div class="skill-detail-backdrop" *ngIf="seatSkill as s" (click)="seatSkill = null">
+    <div class="skill-detail" role="dialog" aria-modal="true" [attr.aria-label]="s.name"
+         (click)="$event.stopPropagation()">
+      <div class="sd-tag">{{ seatSkillOwner }}的絕技</div>
+      <div class="sd-name">{{ s.name }}</div>
+      <p class="sd-desc">{{ s.description }}</p>
+      <p class="sd-status">{{ seatSkillUsed ? '本局已經用過' : '本局尚未使用' }}</p>
+      <button type="button" class="sd-close" (click)="seatSkill = null">關閉</button>
+    </div>
+  </div>
+
+  <!-- 角色絕技演出：橫幅從發動者那一側滑入，棋盤保持可見，約 1.2 秒，與全畫面的吃將大絕招區隔 -->
+  <div class="skill-banner" *ngIf="skillBanner as b" [attr.data-key]="b.key"
+       [class.mine]="b.mine" [class.countered]="b.countered" [style.--role-color]="b.color">
+    <app-avatar [character]="b.character" [size]="40"></app-avatar>
+    <div class="sb-text">
+      <div class="sb-char">{{ b.character?.name }}</div>
+      <div class="sb-name">{{ b.name }}</div>
+      <div class="sb-text-line">{{ b.text }}</div>
+    </div>
+  </div>
 
   <!-- 吃將帥：大絕招演出 -->
   <div class="ultimate-overlay" *ngIf="ultimate as u" [attr.data-key]="u.key">

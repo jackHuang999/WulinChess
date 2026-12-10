@@ -60,7 +60,8 @@ $ult-burst: 2.5s;   // 爆發點，與 04-ultimate.mp3 一致
   // 不用漸層裁切字（background-clip: text）：手機瀏覽器搭配 filter 時會變成中空、暗淡
   .ult-move {
     // 依字數縮放，長招式名也不會超出畫面
-    font-size: min(4.2rem, calc(84vw / var(--move-len, 5)));
+    // 比原本縮小 15%（4.2rem→3.57rem、84vw→71.4vw）
+    font-size: min(3.57rem, calc(71.4vw / var(--move-len, 5)));
     font-weight: 900;
     letter-spacing: 0.08em;
     line-height: 1.15;

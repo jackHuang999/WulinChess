@@ -1,12 +1,15 @@
 using System.Diagnostics;
 using WulinChess.Api.Models;
 using WulinChess.Api.Models.Enums;
+using WulinChess.Api.Services.Skills;
 
 namespace WulinChess.Api.Services;
 
 /// <summary>
 /// 搜尋型 AI（大師兄／掌門人／一代宗師共用，差別在 <see cref="SearchProfile"/>）：評估函數 + Alpha-Beta 搜尋（含吃子延伸搜尋），翻牌視為機率節點依剩餘暗子池取期望值。
 /// 棋盤以 32 格整數陣列表示：0 空格、-1 暗子、其餘為棋子代碼 = PieceType + (黑方 ? 8 : 0)。
+/// 絕技暗棋另帶真人絕技的持續效果（<see cref="GameRoom.Skill"/>）：走法產生、吃子與評估都依效果調整；
+/// 沒有效果時（含標準暗棋）行為完全相同。
 /// </summary>
 public sealed class HardAiSearch
 {
@@ -31,7 +34,13 @@ public sealed class HardAiSearch
     private static readonly int[] Dr = { -1, 1, 0, 0 };
     private static readonly int[] Dc = { 0, 0, -1, 1 };
 
+    // 絕技效果：低 8 位是下列旗標，其餘是剩餘手數（AI 方還要走幾手才解除）。效果跟著棋子移動。
+    private const int Frozen = 1, Sealed = 2, Guarded = 4, Trap = 8, Poisoned = 16;
+
     private readonly int[] _cells = new int[Size];
+    private readonly int[] _fx = new int[Size];
+    private int _truce;      // 佛門止戈剩餘手數（雙方每一手都算）
+    private bool _hasFx;
     private readonly int[] _pool = new int[16];
     private int _poolTotal;
 
@@ -69,6 +78,58 @@ public sealed class HardAiSearch
             }
     }
 
+    private void LoadEffects(GameRoom room)
+    {
+        if (room.Skill is not { Effects.Count: > 0 } skill) return;
+        _hasFx = true;
+        foreach (var e in skill.Effects)
+        {
+            if (e.Kind == SkillEffectKind.Truce) { _truce = Math.Max(_truce, e.Remaining); continue; }
+            if (e.Target == null || SkillBoard.Find(room.Board, e.Target) is not var (r, c)) continue;
+            int flag = e.Kind switch
+            {
+                SkillEffectKind.Freeze => Frozen,
+                SkillEffectKind.NoCapture => Sealed,
+                SkillEffectKind.Protect => Guarded,
+                SkillEffectKind.Detonate => Trap,
+                SkillEffectKind.Poison => Poisoned,
+                _ => 0,
+            };
+            int i = r * 8 + c;
+            // AI 對局只有一位真人、一次絕技，同一枚棋子不會疊兩種效果
+            _fx[i] = (_fx[i] & 0xFF) | flag | (Math.Max(_fx[i] >> 8, e.Remaining) << 8);
+        }
+    }
+
+    /// <summary>第 ply 手時（0 = AI 現在這手），第 i 格棋子身上的效果是否還在。</summary>
+    private bool Has(int i, int flag, int ply) => (_fx[i] & flag) != 0 && (ply + 1) / 2 < _fx[i] >> 8;
+
+    // ──────────────────────── 走子與復原 ────────────────────────
+
+    private readonly record struct Undo(int Mover, int Captured, int FromFx, int ToFx);
+
+    /// <summary>走一步；吃到「玉石俱焚」的棋子時（將／帥除外），雙方一起移出棋盤。</summary>
+    private Undo Make(int move, int ply)
+    {
+        int from = From(move), to = To(move);
+        var undo = new Undo(_cells[from], _cells[to], _fx[from], _fx[to]);
+        bool boom = _hasFx && undo.Captured > 0 && (undo.Mover & 7) != General && Has(to, Trap, ply);
+        _cells[to] = boom ? Empty : undo.Mover;
+        _fx[to] = boom ? 0 : undo.FromFx;
+        _cells[from] = Empty;
+        _fx[from] = 0;
+        return undo;
+    }
+
+    private void Unmake(int move, Undo undo)
+    {
+        int from = From(move), to = To(move);
+        _cells[from] = undo.Mover;
+        _cells[to] = undo.Captured;
+        _fx[from] = undo.FromFx;
+        _fx[to] = undo.ToFx;
+    }
+
     // ──────────────────────── 對外入口 ────────────────────────
 
     /// <param name="preferFlip">久無進展：只要還有暗子，就只在翻子與吃子之間選擇。</param>
@@ -80,6 +141,7 @@ public sealed class HardAiSearch
             _maxQuiesceDepth = profile.MaxQuiesceDepth,
             _searchFlipReply = profile.SearchFlipReply,
         };
+        search.LoadEffects(room);
 
         // 開局尚未分配顏色：只能翻牌
         if (ai?.Color == null) return search.RandomFlip();
@@ -107,7 +169,7 @@ public sealed class HardAiSearch
         HashSet<int>? allowed)
     {
         var rootMoves = new int[MaxMoves];
-        int moveCount = GenMoves(side, rootMoves, capturesOnly: false);
+        int moveCount = GenMoves(side, rootMoves, capturesOnly: false, ply: 0);
         var hidden = Enumerable.Range(0, Size).Where(i => _cells[i] == Hidden).ToArray();
         if (moveCount == 0 && hidden.Length == 0) return null;
 
@@ -124,10 +186,9 @@ public sealed class HardAiSearch
             var ms = new int[moveCount];
             for (int k = 0; k < moveCount && !_aborted; k++)
             {
-                int m = rootMoves[k], from = From(m), to = To(m), captured = _cells[to];
-                _cells[to] = _cells[from]; _cells[from] = Empty;
+                var undo = Make(rootMoves[k], 0);
                 ms[k] = -Negamax(depth - 1, -Infinity, Infinity, 1 - side, 1);
-                _cells[from] = _cells[to]; _cells[to] = captured;
+                Unmake(rootMoves[k], undo);
             }
 
             var fs = new double[hidden.Length];
@@ -213,15 +274,16 @@ public sealed class HardAiSearch
         if (depth <= 0) return Quiesce(alpha, beta, side, ply, 0);
 
         var moves = _moveBuf[ply];
-        int n = GenMoves(side, moves, capturesOnly: false);
+        int n = GenMoves(side, moves, capturesOnly: false, ply);
         bool canFlip = _poolTotal > 0;
-        if (n == 0 && !canFlip) return -Win + ply; // 困斃
+        // 困斃判負；但若是被絕技效果卡住，規則是解除效果而不判負
+        if (n == 0 && !canFlip) return _hasFx ? Evaluate(side, ply) : -Win + ply;
 
         int best = -Infinity;
         if (canFlip)
         {
             // 搜尋內部不展開翻牌：以靜態評估近似，或（SearchFlipReply）讓出一手由對手接著走
-            if (!_searchFlipReply) best = Evaluate(side);
+            if (!_searchFlipReply) best = Evaluate(side, ply);
             else if (mayPass)
             {
                 best = -Negamax(depth - 2, -beta, -alpha, 1 - side, ply + 1, mayPass: false);
@@ -230,15 +292,14 @@ public sealed class HardAiSearch
             if (best >= beta) return best;
             if (best > alpha) alpha = best;
         }
-        if (n == 0 && best == -Infinity) return Evaluate(side); // 只能翻牌、但不可連讓兩手
+        if (n == 0 && best == -Infinity) return Evaluate(side, ply); // 只能翻牌、但不可連讓兩手
 
         OrderMoves(moves, n, ply);
         for (int k = 0; k < n; k++)
         {
-            int m = moves[k], from = From(m), to = To(m), captured = _cells[to];
-            _cells[to] = _cells[from]; _cells[from] = Empty;
+            var undo = Make(moves[k], ply);
             int v = -Negamax(depth - 1, -beta, -alpha, 1 - side, ply + 1);
-            _cells[from] = _cells[to]; _cells[to] = captured;
+            Unmake(moves[k], undo);
 
             if (_aborted) return 0;
             if (v > best) best = v;
@@ -255,21 +316,20 @@ public sealed class HardAiSearch
         int terminal = TerminalScore(side, ply);
         if (terminal != 0) return terminal;
 
-        int standPat = Evaluate(side);
+        int standPat = Evaluate(side, ply);
         if (standPat >= beta || qDepth >= _maxQuiesceDepth || ply >= MaxPly - 1) return standPat;
         if (standPat > alpha) alpha = standPat;
 
         var moves = _moveBuf[ply];
-        int n = GenMoves(side, moves, capturesOnly: true);
+        int n = GenMoves(side, moves, capturesOnly: true, ply);
         OrderMoves(moves, n, ply);
 
         int best = standPat;
         for (int k = 0; k < n; k++)
         {
-            int m = moves[k], from = From(m), to = To(m), captured = _cells[to];
-            _cells[to] = _cells[from]; _cells[from] = Empty;
+            var undo = Make(moves[k], ply);
             int v = -Quiesce(-beta, -alpha, 1 - side, ply + 1, qDepth + 1);
-            _cells[from] = _cells[to]; _cells[to] = captured;
+            Unmake(moves[k], undo);
 
             if (_aborted) return 0;
             if (v > best) best = v;
@@ -309,7 +369,7 @@ public sealed class HardAiSearch
     // ──────────────────────── 評估函數 ────────────────────────
 
     /// <summary>以 side 視角評分：子力（含暗子池）+ 機動性 + 殘局逼近。</summary>
-    private int Evaluate(int side)
+    private int Evaluate(int side, int ply)
     {
         Span<bool> generalAlive = stackalloc bool[2];
         int totalAlive = 0;
@@ -333,6 +393,7 @@ public sealed class HardAiSearch
             int p = _cells[i];
             if (p <= 0) continue;
             int v = PieceValue(p, generalAlive, totalAlive);
+            if (_hasFx && (_fx[i] & Poisoned) != 0) v /= 4;   // 中毒的棋子遲早消失，拿去換子很划算
             score += ColorOf(p) == side ? v : -v;
         }
         for (int code = 1; code < 16; code++)
@@ -342,7 +403,7 @@ public sealed class HardAiSearch
             score += ColorOf(code) == side ? v : -v;
         }
 
-        score += (GenMoves(side, _evalBuf, false) - GenMoves(1 - side, _evalBuf, false)) * MobilityWeight;
+        score += (GenMoves(side, _evalBuf, false, ply) - GenMoves(1 - side, _evalBuf, false, ply)) * MobilityWeight;
 
         if (_poolTotal == 0)
             score += Pursuit(side) - Pursuit(1 - side);
@@ -384,14 +445,17 @@ public sealed class HardAiSearch
 
     // ──────────────────────── 走法產生（與 GameLogicService 規則一致） ────────────────────────
 
-    private int GenMoves(int side, int[] buf, bool capturesOnly)
+    private int GenMoves(int side, int[] buf, bool capturesOnly, int ply)
     {
         int n = 0;
+        bool truce = ply < _truce;
         for (int i = 0; i < Size; i++)
         {
             int p = _cells[i];
             if (p <= 0 || ColorOf(p) != side) continue;
             int type = p & 7, r = i >> 3, c = i & 7;
+            if (_hasFx && Has(i, Frozen, ply)) continue;
+            bool mayCapture = !_hasFx || (!truce && !Has(i, Sealed, ply));
 
             for (int d = 0; d < 4; d++)
             {
@@ -411,7 +475,7 @@ public sealed class HardAiSearch
                         }
                         if (++between == 2)
                         {
-                            if (t > 0 && ColorOf(t) != side) buf[n++] = Encode(i, j);
+                            if (t > 0 && ColorOf(t) != side && mayCapture && !Shielded(j, type, ply)) buf[n++] = Encode(i, j);
                             break;
                         }
                     }
@@ -423,13 +487,17 @@ public sealed class HardAiSearch
                     {
                         if (!capturesOnly) buf[n++] = Encode(i, j);
                     }
-                    else if (t > 0 && ColorOf(t) != side && CanCapture(type, t & 7))
+                    else if (t > 0 && ColorOf(t) != side && CanCapture(type, t & 7) && mayCapture && !Shielded(j, type, ply))
                         buf[n++] = Encode(i, j);
                 }
             }
         }
         return n;
     }
+
+    /// <summary>「死守襄陽」保護中的棋子只有將／帥吃得到。</summary>
+    private bool Shielded(int target, int attackerType, int ply) =>
+        _hasFx && attackerType != General && Has(target, Guarded, ply);
 
     /// <summary>吃子優先，且優先吃高價值目標、用低價值棋子去吃（MVV-LVA）。</summary>
     private void OrderMoves(int[] moves, int n, int ply)

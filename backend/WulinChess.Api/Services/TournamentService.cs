@@ -56,6 +56,9 @@ public sealed class TournamentService
         if (!_content.HasCharacter(characterId)) return (null, "請選擇你的人物");
         if (!humanMode && (difficulty == null || !AiPlayerService.Difficulties.Contains(difficulty)))
             return (null, "請為 AI 選擇強度");
+        // AI 不會發動絕技，AI 代打等同標準暗棋
+        if (!humanMode && variant == GameVariant.DarkSkill)
+            return (null, "絕技暗棋爭霸賽只能親自下場");
 
         var others = _content.Public.Characters.Where(c => c.Id != characterId).Select(c => c.Id).ToList();
         if (others.Count < 7 || _content.Venues.Count < 7) return (null, "人物或場地不足，無法舉辦賽事");
@@ -336,6 +339,8 @@ public sealed class TournamentService
         var room = _rooms.CreateRoom($"t{t.Id}_{m.Round}", _rules.For(t.Variant));
         room.VenueId = m.VenueId;
         room.TournamentId = t.Id;
+        // 越後面的對手越容易識破主玩家的絕技
+        room.SkillSuccessRate = TournamentRoom.RoundSkillSuccess[m.Round];
         int main = t.MainSlot;
         int[] slots = { m.A, m.B };
         for (int i = 0; i < slots.Length; i++)

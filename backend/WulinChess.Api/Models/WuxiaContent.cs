@@ -7,6 +7,16 @@ public sealed class WuxiaContent
     public List<WuxiaVenue> Venues { get; set; } = new();
     /// <summary>對戰中可送出的罐頭訊息（所有人物共用）。</summary>
     public List<string> QuickChats { get; set; } = new();
+    /// <summary>絕技被識破時的兩句對白（所有人物共用）。</summary>
+    public SkillCounterLines SkillCounter { get; set; } = new();
+}
+
+public sealed class SkillCounterLines
+{
+    /// <summary>對手識破時說的話。</summary>
+    public string Opponent { get; set; } = string.Empty;
+    /// <summary>發動者的回應。</summary>
+    public string Reply { get; set; } = string.Empty;
 }
 
 public sealed class WuxiaCharacter

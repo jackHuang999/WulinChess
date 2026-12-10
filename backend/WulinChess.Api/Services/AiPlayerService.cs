@@ -77,8 +77,8 @@ public class AiPlayerService : IAiPlayerService
                 }
                 else
                 {
+                    var moverType = room.Board[action.FromRow, action.FromCol]!.Type;   // 走完（含自爆）後棋子可能已不在目標格
                     var result = logic.ExecuteMove(room, action.FromRow, action.FromCol, action.ToRow, action.ToCol);
-                    var moverType = room.Board[action.ToRow, action.ToCol]!.Type;
                     await _events.BroadcastMoveAsync(room, aiId, moverType, result);
                 }
 

@@ -1,6 +1,13 @@
 import { GameVariant } from './enums';
 import { BoardCellDto } from './game-state.model';
 
+/** 人物的個人絕技（絕技暗棋）。 */
+export interface CharacterSkill {
+  id: string;
+  name: string;
+  description: string;
+}
+
 export interface CharacterInfo {
   id: string;
   name: string;
@@ -8,6 +15,8 @@ export interface CharacterInfo {
   sect: string;
   color: string;
   avatar: string | null;
+  /** 尚未開放絕技的人物為 null。 */
+  skill?: CharacterSkill | null;
 }
 
 export interface VenueTheme {

@@ -7,6 +7,7 @@ import {
   BoardCellDto, FlipResultDto, GameState, GameStateDto, MoveResultDto
 } from '../../models/game-state.model';
 import { SignalrService } from './signalr.service';
+import { SKILL_IMPACT_MS } from '../skill-timing';
 
 @Injectable({ providedIn: 'root' })
 export class GameStateService implements OnDestroy {
@@ -24,6 +25,40 @@ export class GameStateService implements OnDestroy {
     this.subs.add(this.signalr.onGameStateSync$.subscribe(dto => this.applyGameState(dto)));
     this.subs.add(this.signalr.onCardFlipped$.subscribe(dto => this.applyFlip(dto)));
     this.subs.add(this.signalr.onPieceMoved$.subscribe(dto => this.applyMove(dto)));
+    // 絕技：發動後的盤面（換位、蓋回等）與生效中的效果
+    this.subs.add(this.signalr.onSkillUsed$.subscribe(dto => {
+      const state = this._state$.value;
+      if (!state || state.roomId !== dto.roomId) return;
+      const apply = () => {
+        const cur = this._state$.value;
+        if (!cur || cur.roomId !== dto.roomId) return;
+        this._state$.next({ ...cur, board: this.buildBoard(dto.board, cur.variant) });
+      };
+      this._state$.next({
+        ...state,
+        skillEffects: dto.effects,
+        skillSeats: state.skillSeats.map(s => s.connectionId === dto.connectionId ? { ...s, used: true } : s),
+      });
+      // 換位：等流星打到棋子才換盤面（演出期間對局頁不接受操作）；其他絕技的盤面變化（如黃蓉蓋回）立即套用
+      if (dto.swapped) setTimeout(apply, SKILL_IMPACT_MS); else apply();
+    }));
+    // 略過額外一步：換手（可能帶出蛇毒消失的棋子與勝負）
+    this.subs.add(this.signalr.onSkillStepSkipped$.subscribe(dto => {
+      const state = this._state$.value;
+      if (!state || state.roomId !== dto.roomId) return;
+      const board = state.board.map(row => row.map(cell => ({ ...cell })));
+      this.clearCells(board, dto.removed);
+      this._state$.next({
+        ...state, board,
+        currentTurnConnectionId: dto.nextTurnConnectionId,
+        isMyTurn: dto.nextTurnConnectionId === state.myConnectionId,
+        status: dto.winnerId ? GameStatus.Finished : state.status,
+      });
+    }));
+    this.subs.add(this.signalr.onSkillEffects$.subscribe(effects => {
+      const state = this._state$.value;
+      if (state) this._state$.next({ ...state, skillEffects: effects });
+    }));
     this.subs.add(this.signalr.onGameOver$.subscribe(() => {
       const state = this._state$.value;
       if (state && state.status !== GameStatus.Finished)
@@ -67,6 +102,8 @@ export class GameStateService implements OnDestroy {
       myColor,
       isMyTurn: dto.currentTurnConnectionId === myId,
       turnLimitSeconds: dto.turnLimitSeconds ?? null,
+      skillSeats: dto.skill?.seats ?? [],
+      skillEffects: dto.skill?.effects ?? [],
     });
   }
 
@@ -75,6 +112,7 @@ export class GameStateService implements OnDestroy {
     if (!state) return;
 
     const newBoard = state.board.map(row => row.map(cell => ({ ...cell })));
+    this.clearCells(newBoard, dto.removed);
     newBoard[dto.row][dto.col] = {
       row: dto.row,
       col: dto.col,
@@ -122,6 +160,13 @@ export class GameStateService implements OnDestroy {
         isEmpty: true, isFaceDown: false,
         pieceType: null, pieceColor: null,
       };
+      this.clearCells(newBoard, dto.removed);
+      // 鰲拜「玉石俱焚」：吃子的棋子自爆，連同被吃的棋子一起離開棋盤
+      if (dto.detonated) newBoard[dto.toRow][dto.toCol] = {
+        row: dto.toRow, col: dto.toCol,
+        isEmpty: true, isFaceDown: false,
+        pieceType: null, pieceColor: null,
+      };
     }
 
     const myId = state.myConnectionId;
@@ -140,6 +185,12 @@ export class GameStateService implements OnDestroy {
   }
 
   // ── 工具 ─────────────────────────────────────────────────
+
+  /** 因絕技消失的棋子（蛇毒）：把這些格子清成空格。 */
+  private clearCells(board: BoardCell[][], cells: { row: number; col: number }[] | null | undefined): void {
+    for (const c of cells ?? [])
+      board[c.row][c.col] = { row: c.row, col: c.col, isEmpty: true, isFaceDown: false, pieceType: null, pieceColor: null };
+  }
 
   private buildBoard(cells: BoardCellDto[], variant: GameVariant): BoardCell[][] {
     const [rows, cols] = variant === 'Xiangqi' ? [10, 9] : [4, 8];
