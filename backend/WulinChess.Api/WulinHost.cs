@@ -68,12 +68,15 @@ public static class WulinHost
 
         // 服務 Angular 靜態檔案（整合後的 wwwroot）
         // index.html 一律不快取：它指向帶雜湊檔名的新版 JS/CSS，否則重新打包後手機等瀏覽器可能仍載入舊版
+        // 音樂檔較大（每首約 2 MB），快取 30 天；換曲時要改檔名，否則瀏覽器在期限內仍播舊的
         var spaFiles = new StaticFileOptions
         {
             OnPrepareResponse = ctx =>
             {
                 if (ctx.File.Name == "index.html")
                     ctx.Context.Response.Headers.CacheControl = "no-cache, no-store, must-revalidate";
+                else if (ctx.Context.Request.Path.StartsWithSegments("/assets/wuxia/music"))
+                    ctx.Context.Response.Headers.CacheControl = "public, max-age=2592000";
             },
         };
         app.UseDefaultFiles();    // 找 index.html
