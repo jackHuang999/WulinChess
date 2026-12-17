@@ -1,4 +1,5 @@
 import { Component, HostListener, OnDestroy, OnInit } from '@angular/core';
+import { appPathname } from './core/base-path';
 import { SignalrService } from './core/services/signalr.service';
 import { GameStateService } from './core/services/game-state.service';
 import { SoundService } from './core/services/sound.service';
@@ -191,7 +192,8 @@ export class AppComponent implements OnInit, OnDestroy {
     } catch {
       return false;
     }
-    const { pathname, search } = window.location;
+    const pathname = appPathname();
+    const { search } = window.location;
     return !search && (pathname === '/' || pathname === '/lobby' || pathname === '/lobby/');
   }
 }

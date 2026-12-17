@@ -11,6 +11,7 @@ import {
   WuxiaContent
 } from '../../../../models/content.model';
 import { GameVariant, VARIANT_LABEL } from '../../../../models/enums';
+import { basePrefix } from '../../../../core/base-path';
 import { TOURNAMENT_TAB, VENUE_TAB_PREFIX, closeTabOrGoLobby, isApp, openInNamedTab } from '../../../../core/venue-tab';
 
 /**
@@ -64,7 +65,7 @@ export class LobbyComponent implements OnInit, OnDestroy {
   lobbyQrUrl = '';
   qrModalOpen = false;   // 大廳 QR Code 放大視窗
   shareCandidates: string[] = [];
-  shareOrigin = location.origin;
+  shareOrigin = location.origin + basePrefix();
   /** 手機 App 沒有連上任何區域網路：沒有可以給別人的網址。 */
   noLan = false;
 

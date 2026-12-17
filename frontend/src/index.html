@@ -4,6 +4,15 @@
   <meta charset="utf-8">
   <title>棋盤論劍闖江湖</title>
   <base href="/">
+  <script>
+    // 部署子路徑自動判斷：以第一個應用程式路由（lobby／game／tournament／admin）之前的部分當作 <base href>，
+    // 所以放在 /、/chess/、/ChessGame/ 等任何位置都能運作，不必重新打包或設定。
+    (function () {
+      var m = /^(.*?\/)(?:lobby|game|tournament|admin)(?:\/|$)/.exec(location.pathname);
+      var base = m ? m[1] : location.pathname.replace(/[^\/]*$/, '');
+      document.querySelector('base').setAttribute('href', base);
+    })();
+  </script>
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <link rel="alternate icon" type="image/x-icon" href="favicon.ico">

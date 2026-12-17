@@ -116,6 +116,7 @@ installer\build-installer.bat      # 產出 installer/output/WulinChess-Setup-v<
 ### 前端 (Angular 21)
 
 - **`SignalrService`** — 封裝所有 Hub 通訊；`ready` 在連線建立後才 resolve
+- **部署子路徑** — 可放在任意子路徑（`/`、`/chess/`、`/ChessGame/`…，例如 IIS 反向代理），前綴不寫死、不必重新打包。`index.html` 開頭的內嵌腳本以第一個應用程式路由（`lobby`／`game`／`tournament`／`admin`）之前的部分設定 `<base href>`；前綴本身不可取這四個名字。後端不處理前綴，代理須去掉前綴再轉給 `localhost:5000`，`/chess` 要先轉成 `/chess/`，並啟用 WebSocket。程式規則（`core/base-path.ts`）：HTTP 請求用相對路徑（`api/content`，不加開頭 `/`）；SignalR 與 `window.open`／`location.href` 用 `withBase()`；比對目前路徑用 `appPathname()`（不含前綴，勿直接用 `location.pathname`）；分享網址、QR Code 用 `location.origin + basePrefix()`；模板連結用相對路徑（`href="admin"`）。新增任何絕對路徑（`/xxx`）前先確認會不會在子路徑下失效
 - **棋盤縮放** — `GameBoardComponent.computeCellSize()` 依版面寬高算格子大小（30～78px；寬度小於 500px 時縮小外圍留白，取 `innerWidth` 與 `clientWidth` 較小者），讓手機直向放得下 8 欄。後端對 `index.html` 回傳 `Cache-Control: no-cache`，重新打包後手機不會沿用舊版
 - **象棋介面** — 對局頁依 `GameState.variant` 切換棋盤：象棋用 `XiangqiBoardComponent`（SVG 格線、棋子在交叉點、後傾 12 度、點選或拖曳走子、執黑時旋轉 180 度）。可走的點由伺服器下發（`GameStateDto`／`MoveResultDto` 的 `legalMoves`、`inCheck`），前端不重寫規則；象棋真人局隨時可提和。棋譜欄 `MoveListComponent`（寬度 ≥ 900px 固定在右側，否則由資訊列「棋譜」按鈕開合）。大廳在玩家A 步驟選棋種，場地卡片與 `/admin` 顯示棋種
 - **音效** — `SoundService`（Web Audio；使用者第一次點擊或按鍵後才能發聲）播放 `frontend/src/assets/wuxia/sfx/*.mp3`（由 `tools/sfx-art/generate.py` 合成）：翻牌、移動、吃子、將軍示警、大絕招（爆發點 2.5 秒，與 scss 的 `$ult-burst` 一致）、勝／敗（與結算畫面同時）、奪得盟主（對戰表頁）。靜音開關 `<app-sound-toggle>`（只在對局頁；對戰表頁的奪冠歡呼沿用設定），存 localStorage `wulinchess_muted`

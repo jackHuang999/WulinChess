@@ -1,6 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable, catchError, map, of } from 'rxjs';
+import { basePrefix } from '../base-path';
 import { isApp } from '../venue-tab';
 
 const LOCAL_HOSTS = ['localhost', '127.0.0.1', '[::1]'];
@@ -18,14 +19,14 @@ export class ShareUrlService {
   private http = inject(HttpClient);
 
   readonly candidates$: Observable<string[]> = LOCAL_HOSTS.includes(location.hostname)
-    ? this.http.get<{ lanUrls: string[] }>('/api/server-info').pipe(
-        map(info => info.lanUrls.length > 0 ? info.lanUrls : this.fallback()),
+    ? this.http.get<{ lanUrls: string[] }>('api/server-info').pipe(
+        map(info => info.lanUrls.length > 0 ? info.lanUrls.map(u => u + basePrefix()) : this.fallback()),
         catchError(() => of(this.fallback())),
       )
-    : of([location.origin]);
+    : of([location.origin + basePrefix()]);
 
   private fallback(): string[] {
-    return isApp() ? [] : [location.origin];
+    return isApp() ? [] : [location.origin + basePrefix()];
   }
 
   /** 使用者上次選的網址（仍在候選中才採用），否則取第一個。 */

@@ -1,4 +1,5 @@
 import { Injectable } from '@angular/core';
+import { appPathname, withBase } from '../base-path';
 import { HubConnection, HubConnectionBuilder, HubConnectionState } from '@microsoft/signalr';
 import { ReplaySubject, Subject } from 'rxjs';
 import {
@@ -84,7 +85,7 @@ export class SignalrService {
 
   async startConnection(): Promise<void> {
     this.hub = new HubConnectionBuilder()
-      .withUrl('/gamehub')
+      .withUrl(withBase('/gamehub'))
       .withAutomaticReconnect()
       .build();
 
@@ -113,10 +114,11 @@ export class SignalrService {
     const session = this.readSession();
     const tournament = this.readTournamentSession();
     // 賽事對局結束後（對局紀錄已清除）在結算畫面重新整理：仍要接回賽事，才回得了對戰表
-    const finishedTournamentGame = !session && !!tournament && location.pathname.startsWith(`/game/t${tournament.id}_`);
-    if (tournament && (location.pathname.startsWith('/tournament/') || finishedTournamentGame)) {
+    const path = appPathname();
+    const finishedTournamentGame = !session && !!tournament && path.startsWith(`/game/t${tournament.id}_`);
+    if (tournament && (path.startsWith('/tournament/') || finishedTournamentGame)) {
       await this.reconnectTournament(tournament);
-    } else if (session && location.pathname.startsWith('/game/')) {
+    } else if (session && path.startsWith('/game/')) {
       this._currentRoomId = session.roomId;
       await this.hub.invoke('Reconnect', session.roomId, session.connectionId).catch(() => this.clearSession());
     } else {

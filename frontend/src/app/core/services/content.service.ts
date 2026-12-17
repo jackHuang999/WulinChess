@@ -10,11 +10,11 @@ export class ContentService {
   private http = inject(HttpClient);
 
   readonly content$: Observable<WuxiaContent> =
-    this.http.get<WuxiaContent>('/api/content').pipe(shareReplay(1));
+    this.http.get<WuxiaContent>('api/content').pipe(shareReplay(1));
 
   /** 爭霸賽各人物的內心小劇場文本；載入失敗就當作沒有。 */
   readonly stories$: Observable<TournamentStories> =
-    this.http.get<TournamentStories>('/api/tournament-stories').pipe(catchError(() => of({} as TournamentStories)), shareReplay(1));
+    this.http.get<TournamentStories>('api/tournament-stories').pipe(catchError(() => of({} as TournamentStories)), shareReplay(1));
 
   static findCharacter(content: WuxiaContent | null, id: string | null | undefined): CharacterInfo | null {
     return content?.characters.find(c => c.id === id) ?? null;

@@ -1,4 +1,5 @@
 import { Router } from '@angular/router';
+import { withBase } from './base-path';
 
 /** 是否在手機 App 內（Android 外殼在 User-Agent 加上的記號）。App 只有一個畫面，不另開分頁。 */
 export function isApp(): boolean {
@@ -32,7 +33,7 @@ export function openInNamedTab(router: Router, name: string, url: string): void 
   if (!win || win === window) { router.navigateByUrl(url); return; }
   let fresh = true;
   try { fresh = win.location.href === 'about:blank'; } catch { /* 非同源，視為新視窗 */ }
-  if (fresh) win.location.href = url;
+  if (fresh) win.location.href = withBase(url);
   win.focus();
 }
 
